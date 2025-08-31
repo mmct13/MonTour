@@ -30,7 +30,7 @@ export default function AgentDashboard() {
     }
   }, [router]);
 
-  // Récupérer la file d’attente (waiting + in_service pour cet agent)
+  // Récupérer la file d’attente
   const fetchQueue = async (agentName: string) => {
     try {
       const res = await fetch(
@@ -151,55 +151,105 @@ export default function AgentDashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-base-200 p-6">
-      <div className="max-w-3xl mx-auto">
-        <div className="card bg-base-100 shadow-xl">
+    <div className="min-h-screen bg-base-300 flex items-center justify-center p-4">
+      <div className="w-full max-w-4xl space-y-6">
+        {/* Header Card */}
+        <div className="card bg-base-100 shadow-2xl border border-base-200">
           <div className="card-body">
-            <h1 className="text-3xl font-bold">
-              Tableau de bord Agent : {agentName}
-            </h1>
+            <div className="flex justify-between items-center">
+              <h1 className="text-2xl font-bold text-primary">
+                Tableau de bord : {agentName}
+              </h1>
+              <button
+                className="btn btn-error btn-sm hover:scale-105 transition-transform"
+                onClick={() => {
+                  localStorage.removeItem("agentName");
+                  router.push("/login");
+                }}
+              >
+                Se déconnecter
+              </button>
+            </div>
             <div className="mt-4">
-              <h2 className="text-xl font-semibold">
-                Statut actuel : {agentStatus}
-              </h2>
-              <div className="btn-group mt-2">
-                <button
-                  className={`btn ${
-                    agentStatus === "available" ? "btn-success" : "btn-outline"
+              <h2 className="text-lg font-semibold text-base-content">
+                Statut actuel :{" "}
+                <span
+                  className={`badge ${
+                    agentStatus === "available"
+                      ? "badge-success"
+                      : agentStatus === "busy"
+                      ? "badge-warning"
+                      : "badge-error"
                   }`}
+                >
+                  {agentStatus}
+                </span>
+              </h2>
+              <div className="flex gap-2 mt-3">
+                <button
+                  className={`btn btn-sm ${
+                    agentStatus === "available"
+                      ? "btn-success"
+                      : "btn-outline btn-success"
+                  } hover:scale-105 transition-transform`}
                   onClick={() => handleStatusChange("available")}
                 >
                   Disponible
                 </button>
                 <button
-                  className={`btn ${
-                    agentStatus === "busy" ? "btn-warning" : "btn-outline"
-                  }`}
+                  className={`btn btn-sm ${
+                    agentStatus === "busy"
+                      ? "btn-warning"
+                      : "btn-outline btn-warning"
+                  } hover:scale-105 transition-transform`}
                   onClick={() => handleStatusChange("busy")}
                   disabled={agentStatus === "available"}
                 >
                   Occupé
                 </button>
                 <button
-                  className={`btn ${
-                    agentStatus === "unavailable" ? "btn-error" : "btn-outline"
-                  }`}
+                  className={`btn btn-sm ${
+                    agentStatus === "unavailable"
+                      ? "btn-error"
+                      : "btn-outline btn-error"
+                  } hover:scale-105 transition-transform`}
                   onClick={() => handleStatusChange("unavailable")}
                 >
                   Indisponible
                 </button>
               </div>
             </div>
-            <h2 className="text-xl font-semibold mt-6">Clients en attente</h2>
+          </div>
+        </div>
+
+        {/* Waiting Clients Card */}
+        <div className="card bg-base-100 shadow-2xl border border-base-200">
+          <div className="card-body">
+            <h2 className="text-xl font-semibold text-primary">
+              Clients en attente
+            </h2>
             {waitingClients.length === 0 ? (
-              <div className="alert alert-info mt-4">
+              <div className="alert alert-info shadow-md">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  className="stroke-current shrink-0 w-6 h-6"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  ></path>
+                </svg>
                 <span>Aucun client en attente</span>
               </div>
             ) : (
-              <div className="overflow-x-auto mt-4">
+              <div className="overflow-x-auto">
                 <table className="table w-full">
                   <thead>
-                    <tr>
+                    <tr className="text-base-content">
                       <th>Client</th>
                       <th>Ticket</th>
                       <th>Actions</th>
@@ -207,12 +257,15 @@ export default function AgentDashboard() {
                   </thead>
                   <tbody>
                     {waitingClients.map((item) => (
-                      <tr key={item.id}>
+                      <tr
+                        key={item.id}
+                        className="hover:bg-base-200 transition-colors"
+                      >
                         <td>{item.customer_name}</td>
                         <td>#{item.ticket_number}</td>
                         <td>
                           <button
-                            className="btn btn-primary btn-sm mr-2"
+                            className="btn btn-primary btn-sm hover:scale-105 transition-transform"
                             onClick={() => handleCall(item.ticket_number)}
                             disabled={agentStatus === "unavailable"}
                           >
@@ -225,16 +278,37 @@ export default function AgentDashboard() {
                 </table>
               </div>
             )}
-            <h2 className="text-xl font-semibold mt-6">Clients en service</h2>
+          </div>
+        </div>
+
+        {/* In-Service Clients Card */}
+        <div className="card bg-base-100 shadow-2xl border border-base-200">
+          <div className="card-body">
+            <h2 className="text-xl font-semibold text-primary">
+              Clients en service
+            </h2>
             {inServiceClients.length === 0 ? (
-              <div className="alert alert-info mt-4">
+              <div className="alert alert-info shadow-md">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  className="stroke-current shrink-0 w-6 h-6"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  ></path>
+                </svg>
                 <span>Aucun client en service</span>
               </div>
             ) : (
-              <div className="overflow-x-auto mt-4">
+              <div className="overflow-x-auto">
                 <table className="table w-full">
                   <thead>
-                    <tr>
+                    <tr className="text-base-content">
                       <th>Client</th>
                       <th>Ticket</th>
                       <th>Actions</th>
@@ -242,12 +316,15 @@ export default function AgentDashboard() {
                   </thead>
                   <tbody>
                     {inServiceClients.map((item) => (
-                      <tr key={item.id}>
+                      <tr
+                        key={item.id}
+                        className="hover:bg-base-200 transition-colors"
+                      >
                         <td>{item.customer_name}</td>
                         <td>#{item.ticket_number}</td>
                         <td>
                           <button
-                            className="btn btn-success btn-sm"
+                            className="btn btn-success btn-sm hover:scale-105 transition-transform"
                             onClick={() => handleComplete(item.ticket_number)}
                           >
                             Terminer
@@ -259,15 +336,6 @@ export default function AgentDashboard() {
                 </table>
               </div>
             )}
-            <button
-              className="btn btn-outline btn-error mt-6"
-              onClick={() => {
-                localStorage.removeItem("agentName");
-                router.push("/login");
-              }}
-            >
-              Se déconnecter
-            </button>
           </div>
         </div>
       </div>

@@ -7,9 +7,9 @@ import clientRoutes, { setIo as setClientIo } from "./routes/client.ts";
 
 const app = express();
 const port = 3001;
-
+const allowedOrigins = ["http://localhost:3000", "http://192.168.1.5:3000"];
 // Configurer CORS pour autoriser les requêtes depuis le frontend Next.js
-app.use(cors({ origin: "http://localhost:3000" }));
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Route de santé pour vérifier que l'API fonctionne

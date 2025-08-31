@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { io, Socket } from "socket.io-client";
+import { FaUser, FaTicketAlt, FaSyncAlt, FaInfoCircle } from "react-icons/fa";
+import { BiError } from "react-icons/bi";
 
 interface Ticket {
   ticket_number: number;
@@ -147,27 +149,15 @@ export default function ClientPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-base-200">
-      <div className="card w-full max-w-md bg-base-100 shadow-xl">
+    <div className="min-h-screen flex items-center justify-center bg-base-300 p-4">
+      <div className="card w-full max-w-md bg-base-100 shadow-2xl border border-base-200">
         <div className="card-body">
-          <h1 className="text-3xl font-bold text-center mb-6">
-            Portail Client
+          <h1 className="text-2xl font-bold text-primary text-center mb-6 flex items-center justify-center gap-2">
+            <FaTicketAlt className="text-primary" /> Portail Client
           </h1>
           {error && (
-            <div className="alert alert-error mb-4">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="stroke-current shrink-0 h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
+            <div className="alert alert-error mb-4 shadow-md flex items-center gap-2">
+              <BiError className="h-6 w-6 shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -175,54 +165,64 @@ export default function ClientPage() {
             <>
               <div className="form-control">
                 <label className="label">
-                  <span className="label-text">Prénom</span>
+                  <span className="label-text flex items-center gap-2">
+                    <FaUser className="text-primary" /> Prénom
+                  </span>
                 </label>
                 <input
                   type="text"
                   placeholder="Entrez votre prénom"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full transition-all hover:border-primary focus:border-primary"
                   disabled={isLoading}
                 />
               </div>
               <div className="form-control">
                 <label className="label">
-                  <span className="label-text">Nom</span>
+                  <span className="label-text flex items-center gap-2">
+                    <FaUser className="text-primary" /> Nom
+                  </span>
                 </label>
                 <input
                   type="text"
                   placeholder="Entrez votre nom"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full transition-all hover:border-primary focus:border-primary"
                   disabled={isLoading}
                 />
               </div>
               <div className="form-control mt-6">
                 <button
                   onClick={handleRegister}
-                  className="btn btn-primary w-full"
+                  className="btn btn-primary w-full hover:scale-105 transition-transform flex items-center gap-2"
                   disabled={isLoading}
                 >
                   {isLoading ? (
                     <span className="loading loading-spinner"></span>
                   ) : (
-                    "Prendre un ticket"
+                    <>
+                      <FaTicketAlt /> Prendre un ticket
+                    </>
                   )}
                 </button>
               </div>
             </>
           ) : (
-            <div className="text-center">
-              <h2 className="text-xl font-semibold mb-4">Votre ticket</h2>
-              <p className="mb-2">Nom : {ticket.customer_name}</p>
-              <p className="mb-2">
-                Numéro de ticket :{" "}
+            <div className="text-center space-y-4">
+              <h2 className="text-xl font-semibold text-primary flex items-center justify-center gap-2">
+                <FaInfoCircle /> Votre ticket
+              </h2>
+              <p className="flex items-center justify-center gap-2">
+                <FaUser className="text-primary" /> Nom : {ticket.customer_name}
+              </p>
+              <p className="flex items-center justify-center gap-2">
+                <FaTicketAlt className="text-primary" /> Numéro de ticket :{" "}
                 <span className="font-bold">#{ticket.ticket_number}</span>
               </p>
-              <p className="mb-2">
-                Statut :{" "}
+              <p className="flex items-center justify-center gap-2">
+                <FaInfoCircle className="text-primary" /> Statut :{" "}
                 <span
                   className={
                     ticket.status === "waiting"
@@ -240,13 +240,16 @@ export default function ClientPage() {
                 </span>
               </p>
               {ticket.status === "in_service" && ticket.assigned_agent && (
-                <p className="mb-2">Guichet : {ticket.assigned_agent}</p>
+                <p className="flex items-center justify-center gap-2">
+                  <FaUser className="text-primary" /> Guichet :{" "}
+                  {ticket.assigned_agent}
+                </p>
               )}
               <button
                 onClick={handleReset}
-                className="btn btn-outline btn-error mt-6"
+                className="btn btn-outline btn-error mt-6 hover:scale-105 transition-transform flex items-center gap-2"
               >
-                Réinitialiser
+                <FaSyncAlt /> Réinitialiser
               </button>
             </div>
           )}
