@@ -1,6 +1,8 @@
 import express from "express";
 import pool from "../db.ts";
 import { Server } from "socket.io";
+import bcrypt from "bcrypt";
+import { body, validationResult } from "express-validator";
 
 // Créer une instance du routeur Express
 const router = express.Router();
@@ -14,34 +16,50 @@ export const setIo = (socketIo: Server) => {
 };
 
 // Route pour l'authentification d'un agent
-router.post("/login", async (req, res) => {
-  const { name, password } = req.body;
-  try {
-    const [rows] = (await pool.query("SELECT * FROM agents WHERE name = ?", [
-      name,
-    ])) as any[];
-    if (rows.length === 0) {
-      return res.status(401).json({ success: false, message: "Agent inconnu" });
+router.post(
+  "/login",
+  [
+    body("name").notEmpty().withMessage("Nom requis"),
+    body("password").notEmpty().withMessage("Mot de passe requis"),
+  ],
+  async (req: express.Request, res: express.Response): Promise<void> => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ success: false, errors: errors.array() });
+        return;
     }
-    const agent = rows[0];
-    if (agent.password !== password) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Mot de passe incorrect" });
+
+    const { name, password } = req.body;
+    try {
+      const [rows] = (await pool.query("SELECT * FROM agents WHERE name = ?", [
+        name,
+      ])) as any[];
+      if (rows.length === 0) {
+        res.status(401).json({ success: false, message: "Identifiants invalides" });
+        return;
+      }
+      const agent = rows[0];
+      
+      const match = await bcrypt.compare(password, agent.password);
+      if (!match) {
+        res.status(401).json({ success: false, message: "Identifiants invalides" });
+        return;
+      }
+
+      // Mettre à jour le statut à 'available' après connexion
+      await pool.query('UPDATE agents SET status = "available" WHERE id = ?', [
+        agent.id,
+      ]);
+      res.json({
+        success: true,
+        agent: { id: agent.id, name: agent.name, status: agent.status },
+      });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, message: "Erreur serveur" });
     }
-    // Mettre à jour le statut à 'available' après connexion
-    await pool.query('UPDATE agents SET status = "available" WHERE id = ?', [
-      agent.id,
-    ]);
-    res.json({
-      success: true,
-      agent: { id: agent.id, name: agent.name, status: agent.status },
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false, message: "Erreur serveur" });
   }
-});
+);
 
 // Route pour récupérer la liste des clients en attente et en service
 router.get("/queue", async (req, res) => {
@@ -60,81 +78,109 @@ router.get("/queue", async (req, res) => {
 });
 
 // Route pour appeler un client
-router.post("/call", async (req, res) => {
-  const { ticket_number, agent_name } = req.body;
-  try {
-    const [agentRows] = (await pool.query(
-      "SELECT status FROM agents WHERE name = ?",
-      [agent_name]
-    )) as any[];
-    if (agentRows.length === 0 || agentRows[0].status === "unavailable") {
-      return res
-        .status(403)
-        .json({ success: false, message: "Agent non disponible" });
+router.post(
+  "/call",
+  [
+    body("ticket_number").isInt().withMessage("Numéro de ticket invalide"),
+    body("agent_name").notEmpty().withMessage("Nom agent requis"),
+  ],
+  async (req: express.Request, res: express.Response): Promise<void> => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+       res.status(400).json({ success: false, errors: errors.array() });
+         return;
     }
-    const [queueRows] = (await pool.query(
-      'SELECT * FROM queue WHERE ticket_number = ? AND status = "waiting"',
-      [ticket_number]
-    )) as any[];
-    if (queueRows.length === 0) {
-      return res
-        .status(404)
-        .json({
-          success: false,
-          message: "Ticket non trouvé ou déjà en service",
-        });
+
+    const { ticket_number, agent_name } = req.body;
+    try {
+      const [agentRows] = (await pool.query(
+        "SELECT status FROM agents WHERE name = ?",
+        [agent_name]
+      )) as any[];
+      if (agentRows.length === 0 || agentRows[0].status === "unavailable") {
+         res
+          .status(403)
+          .json({ success: false, message: "Agent non disponible ou inconnu" });
+          return;
+      }
+      const [queueRows] = (await pool.query(
+        'SELECT * FROM queue WHERE ticket_number = ? AND status = "waiting"',
+        [ticket_number]
+      )) as any[];
+      if (queueRows.length === 0) {
+         res
+          .status(404)
+          .json({
+            success: false,
+            message: "Ticket non trouvé ou déjà en service",
+          });
+          return;
+      }
+      await pool.query(
+        'UPDATE queue SET status = "in_service", assigned_agent = ? WHERE ticket_number = ?',
+        [agent_name, ticket_number]
+      );
+      await pool.query('UPDATE agents SET status = "busy" WHERE name = ?', [
+        agent_name,
+      ]);
+      io.emit("queue-update", {
+        ticket_number,
+        agent_name,
+        status: "in_service",
+      });
+      io.emit("agent-status-update", { name: agent_name, status: "busy" });
+      res.json({ success: true, ticket_number, agent_name });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, message: "Erreur serveur" });
     }
-    await pool.query(
-      'UPDATE queue SET status = "in_service", assigned_agent = ? WHERE ticket_number = ?',
-      [agent_name, ticket_number]
-    );
-    await pool.query('UPDATE agents SET status = "busy" WHERE name = ?', [
-      agent_name,
-    ]);
-    io.emit("queue-update", {
-      ticket_number,
-      agent_name,
-      status: "in_service",
-    });
-    io.emit("agent-status-update", { name: agent_name, status: "busy" });
-    res.json({ success: true, ticket_number, agent_name });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false, message: "Erreur serveur" });
   }
-});
+);
 
 // Route pour terminer un service
-router.post("/complete", async (req, res) => {
-  const { ticket_number, agent_name } = req.body;
-  try {
-    const [queueRows] = (await pool.query(
-      "SELECT * FROM queue WHERE ticket_number = ? AND assigned_agent = ?",
-      [ticket_number, agent_name]
-    )) as any[];
-    if (queueRows.length === 0) {
-      return res
-        .status(404)
-        .json({
-          success: false,
-          message: "Ticket non trouvé ou non assigné à cet agent",
-        });
+router.post(
+  "/complete",
+    [
+    body("ticket_number").isInt().withMessage("Numéro de ticket invalide"),
+    body("agent_name").notEmpty().withMessage("Nom agent requis"),
+  ],
+  async (req: express.Request, res: express.Response): Promise<void> => {
+     const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+       res.status(400).json({ success: false, errors: errors.array() });
+        return;
     }
-    await pool.query(
-      'UPDATE queue SET status = "done" WHERE ticket_number = ? AND assigned_agent = ?',
-      [ticket_number, agent_name]
-    );
-    await pool.query('UPDATE agents SET status = "available" WHERE name = ?', [
-      agent_name,
-    ]);
-    io.emit("queue-update", { ticket_number, status: "done" });
-    io.emit("agent-status-update", { name: agent_name, status: "available" });
-    res.json({ success: true, ticket_number });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false, message: "Erreur serveur" });
+    const { ticket_number, agent_name } = req.body;
+    try {
+      const [queueRows] = (await pool.query(
+        "SELECT * FROM queue WHERE ticket_number = ? AND assigned_agent = ?",
+        [ticket_number, agent_name]
+      )) as any[];
+      if (queueRows.length === 0) {
+         res
+          .status(404)
+          .json({
+            success: false,
+            message: "Ticket non trouvé ou non assigné à cet agent",
+          });
+          return;
+      }
+      await pool.query(
+        'UPDATE queue SET status = "done" WHERE ticket_number = ? AND assigned_agent = ?',
+        [ticket_number, agent_name]
+      );
+      await pool.query('UPDATE agents SET status = "available" WHERE name = ?', [
+        agent_name,
+      ]);
+      io.emit("queue-update", { ticket_number, status: "done" });
+      io.emit("agent-status-update", { name: agent_name, status: "available" });
+      res.json({ success: true, ticket_number });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, message: "Erreur serveur" });
+    }
   }
-});
+);
 
 // Route pour récupérer le statut d'un agent
 router.get("/status", async (req, res) => {

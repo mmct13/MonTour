@@ -1,164 +1,112 @@
-# Q-Serve
+# Q-Serve 🎫
 
-Q-Serve est un système de gestion de file d'attente permettant aux clients de s'enregistrer pour obtenir un ticket et aux agents de gérer les appels et les services. Le projet inclut un backend Node.js avec Express et MySQL, un frontend Next.js avec DaisyUI pour une interface moderne et responsive, et un écran d'affichage déporté avec annonces vocales via Web Speech API. Les mises à jour en temps réel sont gérées via Socket.io.
+> Système de gestion de file d'attente moderne avec interface temps réel.
 
-# Fonctionnalités
+![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js)
+![Node.js](https://img.shields.io/badge/Node.js-20-green?logo=node.js)
+![Docker](https://img.shields.io/badge/Docker-Ready-blue?logo=docker)
+![License](https://img.shields.io/badge/License-MIT-yellow)
 
-- **Côté Agent** :
-  - Connexion avec nom et mot de passe.
-  - Tableau de bord pour visualiser les clients en attente (`waiting`) et en service (`in_service`).
-  - Actions : appeler un client, terminer un service, changer de statut (`available`, `busy`, `unavailable`).
-- **Côté Client** :
-  - Enregistrement avec prénom et nom pour générer un ticket.
-  - Suivi du statut du ticket (`waiting`, `in_service`, `done`) en temps réel.
-- **Affichage déporté** :
-  - Affiche le dernier client appelé (numéro de ticket et guichet).
-  - Liste défilante des clients en attente.
-  - Annonces vocales via Web Speech API (ex. : "Client numéro X, veuillez vous présenter au guichet Y").
-- **Synchronisation** : Mises à jour en temps réel via WebSocket pour les changements de file et de statut.
-- **Interface** : Design responsive avec DaisyUI (basé sur Tailwind CSS).
+## ✨ Fonctionnalités
 
-# Prérequis
+| Module | Description |
+|--------|-------------|
+| **🏠 Accueil** | Hub central avec navigation vers tous les espaces |
+| **👤 Espace Client** | Ticket virtuel mobile-first avec suivi temps réel |
+| **🖥️ Dashboard Agent** | Gestion des files, appels clients, changement de statut |
+| **📺 Écran Display** | Mode TV pour salle d'attente avec annonce vocale |
+| **🔐 Sécurité** | Mots de passe hashés (bcrypt), validation des entrées |
+| **🐳 Docker** | Déploiement conteneurisé prêt à l'emploi |
 
-- Node.js : v16 ou supérieur
-- MySQL : v8 ou supérieur
-- npm : v8 ou supérieur
-- Navigateur moderne (pour Web Speech API, recommandé : Chrome)
+## 🚀 Démarrage Rapide
 
-# Structure du projet
+### Option 1 : Docker (Recommandé)
 
-- **backend/** : API Express avec TypeScript, MySQL, Socket.io
-  - `src/index.ts` : Point d'entrée du serveur
-  - `src/routes/agent.ts` : Routes pour les agents (login, queue, call, complete, status)
-  - `src/routes/client.ts` : Routes pour les clients (register, status, tickets)
-  - `src/db.ts` : Connexion à MySQL
-- **q-serve/** : Frontend Next.js avec TypeScript et DaisyUI
-  - `app/login/page.tsx` : Page de connexion pour les agents
-  - `app/agent/page.tsx` : Tableau de bord des agents
-  - `app/client/page.tsx` : Interface pour l'enregistrement et le suivi des clients
-  - `app/display/page.tsx` : Écran d'affichage déporté avec annonces vocales
-  - `app/globals.css` : Styles globaux incluant l'animation marquee
+```bash
+docker-compose up -d --build
+```
 
-# Installation
+Accès :
+- Frontend : http://localhost:3000
+- Backend : http://localhost:3001
+- MySQL : localhost:3306 (root/root)
 
-1. Cloner le dépôt :
-   ```
-   git clone <URL_DU_DEPOT>
-   cd q-serve
-   ```
+### Option 2 : Manuel
 
-2. Configurer le backend :
-   ```
-   cd backend
-   npm install
-   ```
-   - Configure la base de données MySQL dans `src/db.ts` :
-     ```
-     import mysql from 'mysql2/promise';
+**1. Base de données**
+```bash
+# Importer le schéma SQL
+mysql -u root < backend/database.sql
+```
 
-     const pool = mysql.createPool({
-       host: 'localhost',
-       user: 'root',
-       password: 'your_password',
-       database: 'qserve',
-     });
+**2. Backend**
+```bash
+cd backend
+npm install
+npx ts-node src/scripts/hash_passwords.ts  # Migrer les mots de passe
+npm start
+```
 
-     export default pool;
-     ```
-   - Crée la base de données et les tables :
-     ```
-     CREATE DATABASE qserve;
-     USE qserve;
+**3. Frontend**
+```bash
+npm install
+npm run dev
+```
 
-     CREATE TABLE agents (
-       id INT AUTO_INCREMENT PRIMARY KEY,
-       name VARCHAR(50) NOT NULL,
-       password VARCHAR(255) NOT NULL,
-       status ENUM('available', 'busy', 'unavailable') DEFAULT 'unavailable'
-     );
+## 📁 Structure
 
-     CREATE TABLE queue (
-       id INT AUTO_INCREMENT PRIMARY KEY,
-       customer_name VARCHAR(100) NOT NULL,
-       ticket_number INT NOT NULL,
-       status ENUM('waiting', 'in_service', 'done') DEFAULT 'waiting',
-       assigned_agent VARCHAR(50),
-       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-     );
+```
+q-serve/
+├── src/app/              # Pages Next.js
+│   ├── page.tsx          # Accueil
+│   ├── login/            # Connexion agent
+│   ├── agent/            # Dashboard
+│   ├── client/           # Interface client
+│   └── display/          # Écran TV
+├── backend/
+│   ├── src/routes/       # API Express
+│   ├── database.sql      # Schéma BDD
+│   └── Dockerfile
+├── docker-compose.yml
+└── Dockerfile
+```
 
-     INSERT INTO agents (name, password, status) VALUES
-     ('Agent1', 'password123', 'unavailable'),
-     ('Agent2', 'password456', 'unavailable');
+## 🔧 Configuration
 
-     INSERT INTO queue (customer_name, ticket_number, status) VALUES
-     ('Jean Dupont', 1, 'waiting'),
-     ('Marie Curie', 2, 'waiting');
-     ```
+Les variables d'environnement (Docker ou manuel) :
 
-3. Configurer le frontend :
-   ```
-   cd q-serve
-   npm install
-   ```
+| Variable | Défaut | Description |
+|----------|--------|-------------|
+| `DB_HOST` | localhost | Hôte MySQL |
+| `DB_USER` | root | Utilisateur MySQL |
+| `DB_PASSWORD` | (vide) | Mot de passe MySQL |
+| `DB_NAME` | qserve | Nom de la base |
 
-4. Dépendances :
-   - Backend : `express`, `mysql2`, `socket.io`, `typescript`, `ts-node`, `@types/express`, `@types/node`, `@types/socket.io`, `cors`, `@types/cors`, `express-validator`, `bcrypt`
-   - Frontend : `next`, `react`, `react-dom`, `typescript`, `@types/react`, `@types/react-dom`, `socket.io-client`, `tailwindcss`, `daisyui`
+## 📖 Utilisation
 
-# Exécution
+### Agents
+1. Connectez-vous sur `/login` (ex: Agent1 / password123)
+2. Passez en statut "Disponible"
+3. Appelez les clients et terminez les services
 
-1. Lancer le backend :
-   ```
-   cd backend
-   npm start
-   ```
-   Le serveur s'exécute sur `http://localhost:3001`. Vérifie la route `/health` pour confirmer.
+### Clients
+1. Sur `/client`, entrez votre nom
+2. Recevez un ticket virtuel
+3. Attendez l'appel (mise à jour automatique)
 
-2. Lancer le frontend :
-   ```
-   cd q-serve
-   npm run dev
-   ```
-   L'application est accessible sur `http://localhost:3000`.
+### Affichage
+- `/display` : Mode plein écran pour salle d'attente
+- Annonces vocales automatiques
+- Son de notification (call.mp3)
 
-3. URLs principales :
-   - `/login` : Connexion des agents
-   - `/agent` : Tableau de bord des agents
-   - `/client` : Interface pour l'enregistrement et le suivi des clients
-   - `/display` : Écran d'affichage déporté
+## 🛠️ Stack Technique
 
-# Utilisation
+- **Frontend** : Next.js 15, React 19, Tailwind CSS v4, DaisyUI v5
+- **Backend** : Node.js, Express 5, TypeScript, Socket.io
+- **Base de données** : MySQL 8
+- **Sécurité** : bcrypt, express-validator
+- **DevOps** : Docker, Docker Compose
 
-- **Agents** :
-  - Connectez-vous sur `/login` (ex. : `Agent1`, `password123`).
-  - Dans `/agent`, changez votre statut à `available`, appelez un client, puis terminez le service.
-- **Clients** :
-  - Sur `/client`, entrez votre prénom et nom pour obtenir un ticket.
-  - Suivez le statut de votre ticket en temps réel (passe à `in_service` ou `done`).
-- **Affichage** :
-  - Sur `/display`, visualisez le dernier client appelé et la liste défilante des clients en attente.
-  - Les annonces vocales sont jouées automatiquement pour chaque nouvel appel.
-- **Mises à jour** : Les changements (ex. : appel d’un client) sont reflétés en temps réel via WebSocket.
+## 📜 Licence
 
-# Prochaines étapes
-
-- Sécurisation :
-  - Hacher les mots de passe avec `bcrypt`.
-  - Utiliser JWT pour gérer les sessions (remplacer `localStorage`).
-- Validation : Ajouter `express-validator` pour valider les entrées API.
-- Tests : Implémenter des tests unitaires avec Jest/React Testing Library.
-- Améliorations UI : Ajouter des animations DaisyUI et personnaliser les thèmes.
-- Accessibilité : Ajouter des sous-titres pour les annonces vocales.
-
-# Contribution
-
-1. Créez une branche pour vos modifications :
-   ```
-   git checkout -b feature/<nom-de-la-fonctionnalite>
-   ```
-2. Testez localement avant de pousser.
-3. Soumettez une pull request avec un message de commit clair.
-
-# Licence
-
-MIT License.
+MIT License
