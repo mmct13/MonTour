@@ -60,6 +60,12 @@ test("chaque client est cloisonné à son adresse", async () => {
   for (const p of ["/lieu/autre", "/ecran/autre/x", "/admin/autre", "/super", "/lieu/%E0"]) assert.equal(horsDeChezElle(p, "siloe"), true, p);
 });
 
+test("sans sous-domaine, les liens restent à l’adresse unique", async () => {
+  const { adresseDe } = await import("../src/lib/domaine/adresse.ts");
+  assert.equal(adresseDe("mairie", "montour.onrender.com", true, true), "https://montour.onrender.com");
+  assert.equal(adresseDe("mairie", "localhost:3000", false, false), "http://mairie.localhost:3000");
+});
+
 test("statistiques : jours entiers, période précédente et semaines", () => {
   const p = lirePeriode("7");
   assert.deepEqual(intervalle(p, "2026-03-03"), { de: "2026-02-24", a: "2026-03-02", avant: { de: "2026-02-17", a: "2026-02-23" } });

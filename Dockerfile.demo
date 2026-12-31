@@ -1,0 +1,24 @@
+# Démonstration gratuite (Render) : application et base dans un seul conteneur.
+# Pour un vrai client, utilisez docker-compose.yml, avec une base séparée et sauvegardée.
+FROM node:24-alpine AS construction
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+FROM node:24-alpine
+RUN apk add --no-cache postgresql17 && mkdir -p /donnees /run/postgresql && chown node:node /donnees /run/postgresql
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=10000 \
+  DEMO=1 DEMO_JETABLE=1 ADRESSE_UNIQUE=1 PGDATA=/donnees/base DATABASE_URL=postgres://montour@127.0.0.1:5432/montour
+COPY --from=construction --chown=node:node /app/.next/standalone ./
+COPY --from=construction --chown=node:node /app/.next/static ./.next/static
+COPY --from=construction --chown=node:node /app/public ./public
+COPY --chown=node:node docker/demo.sh ./demo.sh
+USER node
+# La base et trois mois d'activité inventée sont prêts d'avance : le réveil est plus rapide.
+RUN sh demo.sh preparer
+EXPOSE 10000
+CMD ["sh", "demo.sh"]
