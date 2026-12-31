@@ -5,19 +5,21 @@ import { composerAnnonce } from "@/lib/domaine/texte.ts";
 
 type Appel = { numero: string; guichet: string; annonce: string };
 
-function dire(texte: string) {
+/** `texte` null : carillon seul. */
+function dire(texte: string | null, carillon = true, vitesse = 0.88) {
   return new Promise<void>((fin) => {
     const parler = () => {
-      if (!("speechSynthesis" in window)) return fin();
+      if (texte === null || !("speechSynthesis" in window)) return fin();
       const u = new SpeechSynthesisUtterance(texte);
       u.lang = "fr-FR";
-      u.rate = 0.88;
+      u.rate = vitesse;
       const voix = speechSynthesis.getVoices().find((v) => v.lang.startsWith("fr"));
       if (voix) u.voice = voix;
       const secours = setTimeout(fin, 12_000);
       u.onend = u.onerror = () => { clearTimeout(secours); fin(); };
       speechSynthesis.speak(u);
     };
+    if (!carillon) return parler();
     const son = new Audio("/call.mp3");
     const suite = setTimeout(parler, 1800);
     son.play().catch(() => { clearTimeout(suite); parler(); });
@@ -25,7 +27,7 @@ function dire(texte: string) {
 }
 
 /** Annonce chaque appel l'un après l'autre. Le navigateur exige un premier clic pour autoriser le son. */
-export function Annonces({ appels, modele }: { appels: Appel[]; modele: string }) {
+export function Annonces({ appels, modele, carillon, fois, vitesse }: { appels: Appel[]; modele: string | null; carillon: boolean; fois: number; vitesse: number }) {
   const [actif, setActif] = useState(false);
   const faits = useRef<Set<string> | null>(null);
   const chaine = useRef(Promise.resolve());
@@ -36,9 +38,12 @@ export function Annonces({ appels, modele }: { appels: Appel[]; modele: string }
     for (const a of [...appels].reverse()) {
       if (faits.current.has(a.annonce)) continue;
       faits.current.add(a.annonce);
-      if (actif) chaine.current = chaine.current.then(() => dire(composerAnnonce(modele, a.numero, a.guichet)));
+      if (!actif) continue;
+      const texte = modele && composerAnnonce(modele, a.numero, a.guichet);
+      chaine.current = chaine.current.then(() => dire(texte, carillon, vitesse));
+      for (let i = 1; i < fois && texte; i++) chaine.current = chaine.current.then(() => dire(texte, false, vitesse));
     }
-  }, [appels, actif, modele]);
+  }, [appels, actif, modele, carillon, fois, vitesse]);
 
   if (actif) return null;
   return (

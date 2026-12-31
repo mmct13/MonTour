@@ -5,7 +5,7 @@ import { creerPourQuelquun, type TicketAccueil } from "@/app/actions-equipe.ts";
 import { Envoyer } from "./formulaire.tsx";
 import { ImpressionCachee } from "./impression.tsx";
 
-export function TicketAccueil({ demarches, priorites }: { demarches: { id: number; nom: string }[]; priorites: { cle: string; libelle: string }[] }) {
+export function TicketAccueil({ demarches, priorites, imprimer }: { demarches: { id: number; nom: string }[]; priorites: { cle: string; libelle: string }[]; imprimer: boolean }) {
   const [r, agir] = useActionState<TicketAccueil, FormData>(creerPourQuelquun, null);
   return (
     <details className="carte mt-5">
@@ -19,13 +19,13 @@ export function TicketAccueil({ demarches, priorites }: { demarches: { id: numbe
             <select name="priorite" className="champ mt-1.5 font-normal"><option value="">Aucune</option>{priorites.map((p) => <option key={p.cle} value={p.cle}>{p.libelle}</option>)}</select>
           </label>
         )}
-        <Envoyer className="btn w-full">Créer et imprimer</Envoyer>
+        <Envoyer className="btn w-full">{imprimer ? "Créer et imprimer" : "Créer le ticket"}</Envoyer>
         <div aria-live="polite">
           {r?.erreur && <p className="font-bold text-alerte">{r.erreur}</p>}
-          {r?.jeton && <p><strong className="numero text-3xl">{r.numero}</strong> est dans la file. <a href={`/ticket/${r.jeton}/imprimer?auto=1`} target="_blank" className="underline">Réimprimer</a></p>}
+          {r?.jeton && <p><strong className="numero text-3xl">{r.numero}</strong> est dans la file. {imprimer && <a href={`/ticket/${r.jeton}/imprimer?auto=1`} target="_blank" className="underline">Réimprimer</a>}</p>}
         </div>
       </form>
-      {r?.jeton && <ImpressionCachee jeton={r.jeton} />}
+      {imprimer && r?.jeton && <ImpressionCachee jeton={r.jeton} />}
     </details>
   );
 }

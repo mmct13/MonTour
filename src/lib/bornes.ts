@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { sql } from "./db.ts";
-import { Refus } from "./file.ts";
+import { Refus } from "./sites.ts";
 
 export type Borne = { id: number; nom: string; site_id: number };
 

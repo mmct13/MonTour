@@ -28,13 +28,13 @@ export function BoutonAbsent({ depuis, delai }: { depuis: number; delai: number 
   );
 }
 
-export function Horloge() {
+export function Horloge({ fuseau }: { fuseau: string }) {
   const [h, setH] = useState("");
   useEffect(() => {
-    const dire = () => setH(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Abidjan" }));
+    const dire = () => setH(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: fuseau }));
     dire();
     const i = setInterval(dire, 5000);
     return () => clearInterval(i);
-  }, []);
+  }, [fuseau]);
   return <span className="tabular-nums">{h}</span>;
 }

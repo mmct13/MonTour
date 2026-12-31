@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { direEcart, direMinutes, direTickets, intervalle, joursEntre, lundi, PERIODES, pourcent, type Periode } from "@/lib/domaine/statistiques.ts";
+import { direEcart, direMinutes, direTickets, intervalle, joursEntre, lundi, periodes, pourcent, type Periode } from "@/lib/domaine/statistiques.ts";
 import { pluriel } from "@/lib/domaine/texte.ts";
-import { aujourdhui, enDirect, parGuichet, parHeure, parJour, parService, resumer, type Resume } from "@/lib/statistiques.ts";
-import { NOTES, Visage } from "./avis.tsx";
+import type { Options } from "@/lib/catalogue.ts";
+import { aujourdhui, commentaires, enDirect, parAvis, parGuichet, parHeure, parJour, parService, resumer } from "@/lib/statistiques.ts";
+import { Visage } from "./avis.tsx";
 import { Colonnes, type Point } from "./colonnes.tsx";
 import { Periodique } from "./periodique.tsx";
 
@@ -14,11 +15,12 @@ const jourCourt = premier(new Intl.DateTimeFormat("fr-FR", { day: "numeric", mon
 const jourLong = premier(new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }));
 
 /** `site` précisé : chiffres d'un site. Sinon : toute l'organisation, avec comparaison des sites. */
-export async function Statistiques({ org, sites, site, periode, demo }: { org: string; sites: Lieu[]; site?: Lieu; periode: Periode; demo: boolean }) {
+export async function Statistiques({ org, sites, site, periode, demo, o }: { o: Options; org: string; sites: Lieu[]; site?: Lieu; periode: Periode; demo: boolean }) {
   const ids = (site ? [site] : sites).map((s) => s.id);
   const d = intervalle(periode, await aujourdhui());
+  const objectif = o["stats.objectif"];
   const [direct, r, avant, heures, jours] = await Promise.all([
-    enDirect(ids), resumer(ids, d), d.avant ? resumer(ids, d.avant) : null, parHeure(ids, d), periode.jours ? parJour(ids, d) : ([] as LigneJour[]),
+    enDirect(ids), resumer(ids, d, objectif), d.avant ? resumer(ids, d.avant) : null, parHeure(ids, d), periode.jours ? parJour(ids, d) : ([] as LigneJour[]),
   ]);
   const attente = direct.reduce((n, x) => n + x.attente, 0);
   const longue = Math.max(...direct.map((x) => x.plus_longue ?? -1), -1);
@@ -38,9 +40,9 @@ export async function Statistiques({ org, sites, site, periode, demo }: { org: s
       </section>
 
       <nav aria-label="Période" className="mt-9 flex flex-wrap gap-2">
-        {PERIODES.map((p) => (
-          <Link key={p.cle} href={`${base}&periode=${p.cle}`} scroll={false} aria-current={p === periode ? "true" : undefined}
-            className={`btn min-h-11 py-1 ${p === periode ? "" : "btn-clair"}`}>{p.libelle}</Link>
+        {periodes(o["stats.periodes"]).map((p) => (
+          <Link key={p.cle} href={`${base}&periode=${p.cle}`} scroll={false} aria-current={p.cle === periode.cle ? "true" : undefined}
+            className={`btn min-h-11 py-1 ${p.cle === periode.cle ? "" : "btn-clair"}`}>{p.libelle}</Link>
         ))}
       </nav>
       <p className="mt-3 text-gris">
@@ -55,11 +57,12 @@ export async function Statistiques({ org, sites, site, periode, demo }: { org: s
             <Carte nom="Tickets pris" suite={direEcart(r.tickets, avant?.tickets ?? null, periode.jours, "%")}>{r.tickets.toLocaleString("fr-FR")}</Carte>
             <Carte nom="Durée moyenne au guichet">{direMinutes(r.duree)}</Carte>
             <Carte nom="Absents à l’appel" suite={`${r.absents} sur ${pluriel(r.appels, "appel")}`}>{pourcent(r.absents, r.appels)}</Carte>
+            {objectif > 0 && <Carte nom={`Reçus en ${objectif} min ou moins`} suite={`${r.dansObjectif.toLocaleString("fr-FR")} sur ${pluriel(r.mesures, "appel")}`}>{pourcent(r.dansObjectif, r.mesures)}</Carte>}
           </dl>
-          <Colonnes titre="Les heures de pointe" note={periode.jours ? "Tickets pris à chaque heure, en moyenne par jour d’activité." : "Tickets pris à chaque heure."} entete="Tickets" points={pointsHeures(heures)} />
-          {periode.jours > 0 && <Evolution jours={jours} de={d.de} a={d.a} parSemaine={periode.jours > 31} />}
-          <Avis r={r} />
-          {site ? <Details site={site.id} d={d} /> : <Comparaison org={org} sites={sites} d={d} periode={periode} direct={new Map(direct.map((x) => [x.site_id, x.attente]))} />}
+          {o["stats.heures"] && <Colonnes titre="Les heures de pointe" note={periode.jours ? "Tickets pris à chaque heure, en moyenne par jour d’activité." : "Tickets pris à chaque heure."} entete="Tickets" points={pointsHeures(heures)} />}
+          {periode.jours > 1 && o["stats.evolution"] && <Evolution jours={jours} de={d.de} a={d.a} parSemaine={periode.jours > 31} />}
+          {o["stats.avis"] && o["module.avis"] && <Avis ids={ids} d={d} termines={r.termines} />}
+          {o["stats.details"] && (site ? <Details site={site.id} d={d} /> : <Comparaison org={org} sites={sites} d={d} periode={periode} direct={new Map(direct.map((x) => [x.site_id, x.attente]))} />)}
           <p className="text-gris">Tickets pris : {pourcent(r.mobile, r.tickets)} sur téléphone, {pourcent(r.borne, r.tickets)} à la borne, {pourcent(r.accueil, r.tickets)} à l’accueil. {pluriel(r.annules, "ticket annulé", "tickets annulés")}.</p>
           <section className="carte px-6 py-5">
             <h2 className="text-xl">Ouvrir dans Excel</h2>
@@ -121,24 +124,30 @@ function Evolution({ jours, de, a, parSemaine }: { jours: LigneJour[]; de: strin
   );
 }
 
-function Avis({ r }: { r: Resume }) {
-  const total = r.content + r.moyen + r.mecontent;
-  const n = [r.content, r.moyen, r.mecontent];
+async function Avis({ ids, d, termines }: { ids: number[]; d: { de: string; a: string }; termines: number }) {
+  const [avis, mots] = await Promise.all([parAvis(ids, d), commentaires(ids, d)]);
+  const total = avis.reduce((n, x) => n + x.n, 0);
   return (
     <section className="carte px-6 py-5">
       <h2 className="text-xl">Avis après la visite</h2>
       {!total ? <p className="mt-1 text-gris">Aucun avis sur cette période.</p> : (
         <>
-          <p className="text-base text-gris">{pluriel(total, "réponse")} pour {pluriel(r.termines, "visite terminée", "visites terminées")}.</p>
+          <p className="text-base text-gris">{pluriel(total, "réponse")} pour {pluriel(termines, "visite terminée", "visites terminées")}.</p>
           <ul className="mt-4 space-y-3">
-            {NOTES.map((x, i) => (
-              <li key={x.note} className="grid grid-cols-[2rem_1fr_4rem] items-center gap-x-3 gap-y-1 sm:grid-cols-[2rem_7.5rem_1fr_4rem]">
-                <Visage bouche={x.bouche} className="size-8" />{x.libelle}
-                <span className="col-span-3 row-start-2 h-4 border-l border-gris sm:col-span-1 sm:row-start-auto"><span className="block h-full rounded-r bg-marque" style={{ width: `${(n[i]! / total) * 100}%` }} /></span>
-                <strong className="text-right tabular-nums">{pourcent(n[i]!, total)}</strong>
+            {avis.map((x) => (
+              <li key={x.texte} className="grid grid-cols-[2rem_1fr_4rem] items-center gap-x-3 gap-y-1 sm:grid-cols-[2rem_9rem_1fr_4rem]">
+                <Visage score={x.score} className="size-8" />{x.texte}
+                <span className="col-span-3 row-start-2 h-4 border-l border-gris sm:col-span-1 sm:row-start-auto"><span className="block h-full rounded-r bg-marque" style={{ width: `${(x.n / total) * 100}%` }} /></span>
+                <strong className="text-right tabular-nums">{pourcent(x.n, total)}</strong>
               </li>
             ))}
           </ul>
+          {mots.length > 0 && (
+            <details className="mt-5">
+              <summary className="min-h-11 cursor-pointer py-2 font-bold underline underline-offset-4">Lire les commentaires ({mots.length})</summary>
+              <ul className="mt-2 divide-y divide-trait">{mots.map((m, i) => <li key={i} className="py-3 whitespace-pre-line">{m.texte}<span className="block text-base text-gris">{m.avis}, {jourCourt(new Date(m.jour))}</span></li>)}</ul>
+            </details>
+          )}
         </>
       )}
     </section>

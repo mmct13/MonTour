@@ -5,7 +5,8 @@ export function slugifier(s: string) {
 
 /** « A012 » devient « A, 12 » pour être prononcé clairement. */
 export function epeler(numero: string) {
-  return `${numero.slice(0, 1)}, ${Number(numero.slice(1))}`;
+  const m = /^([A-Z]?)[- ]?(\d+)$/.exec(numero);
+  return m ? [m[1], Number(m[2])].filter((x) => x !== "").join(", ") : numero;
 }
 
 export function composerAnnonce(modele: string, numero: string, guichet: string) {
@@ -23,3 +24,8 @@ export function encreSur(hex: string) {
 }
 
 export const pluriel = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ? plusieurs : un}`;
+
+/** Numéro imprimé sur le ticket, selon le format choisi. */
+export function formerNumero(o: { "numero.lettre": boolean; "numero.separateur": string; "numero.chiffres": number }, lettre: string, n: number) {
+  return (o["numero.lettre"] ? lettre + o["numero.separateur"] : "") + String(n).padStart(o["numero.chiffres"], "0");
+}

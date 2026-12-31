@@ -12,8 +12,8 @@ export function lireIdentifiant(saisie: string, orgImposee: string | null) {
  * et, en démonstration, les comptes fictifs peuvent se connecter.
  */
 export async function trouverCompte(identifiant: string, org: string | null, demo: boolean) {
-  const [u] = await sql<{ id: number; hash: string }[]>`
-    select u.id, u.hash from utilisateurs u left join organisations o on o.id = u.organisation_id
+  const [u] = await sql<{ id: number; hash: string; organisation_id: number | null }[]>`
+    select u.id, u.hash, u.organisation_id from utilisateurs u left join organisations o on o.id = u.organisation_id
     where lower(u.identifiant) = ${identifiant} and u.actif and not u.automate and coalesce(o.actif, true)
       and ${org ? sql`o.slug = ${org}` : demo ? sql`(o.id is null or o.demo)` : sql`o.id is null`}
     order by u.id limit 1`;

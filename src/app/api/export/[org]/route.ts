@@ -3,6 +3,7 @@ import { sql } from "@/lib/db.ts";
 import { intervalle, lirePeriode, versCsv } from "@/lib/domaine/statistiques.ts";
 import { orgImposee } from "@/lib/hote.ts";
 import { peutRegler, utilisateur } from "@/lib/session.ts";
+import { optionsOrganisation, siteParId } from "@/lib/sites.ts";
 import { aujourdhui, detail, parJour } from "@/lib/statistiques.ts";
 
 const ISSUES: Record<string, string> = { termine: "Terminé", suite: "Étape suivante", transfert: "Réorienté", absent: "Absent" };
@@ -15,12 +16,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ org:
   const site = q.has("site") ? Number(q.get("site")) : undefined;
   const [o] = await sql<{ id: number; slug: string }[]>`select id, slug from organisations where slug = ${org}`;
   if (!u || !o || ((await orgImposee()) ?? org) !== org || !peutRegler(u, o.id, site)) return new Response("Accès refusé.", { status: 403 });
+  const options = site ? (await siteParId(site))?.o : await optionsOrganisation(o.id);
+  if (!options?.["module.statistiques"] || (u.role === "responsable" && !options["droits.statistiques"])) return new Response("Accès refusé.", { status: 403 });
   // Le site demandé est toujours recherché dans cette organisation.
   const sites = (await sql<{ id: number; nom: string }[]>`select id, nom from sites where organisation_id = ${o.id} order by nom`)
     .filter((s) => site === undefined || s.id === site);
   if (!sites.length) return new Response("Site inconnu.", { status: 404 });
 
-  const d = intervalle(lirePeriode(q.get("periode")), await aujourdhui());
+  const d = intervalle(lirePeriode(q.get("periode"), options["stats.periodes"]), await aujourdhui());
   const ids = sites.map((s) => s.id);
   let csv: string;
   if (q.get("quoi") === "passages") {

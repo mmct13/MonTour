@@ -1,9 +1,10 @@
 import { creerOrganisation, creerSite, json } from "./admin.ts";
 import { sql } from "./db.ts";
 import { appelerSuivant, commencer, ouvrirPoste, prendreTicket, ticketDe, terminer } from "./file.ts";
+import { maintenant } from "./domaine/horaires.ts";
 import { hacher, motDePasseProvisoire } from "./motdepasse.ts";
 import { inventerHistorique } from "./historique.ts";
-import type { Reglages } from "./reglages.ts";
+import { lirePlateforme } from "./plateforme.ts";
 
 /** Établissements fictifs. Mot de passe commun des comptes de démonstration, affiché sur la page de connexion. */
 export const MOT_DE_PASSE_DEMO = "demo-montour";
@@ -33,9 +34,7 @@ export async function installerDemo() {
     const [t] = await sql<{ id: number }[]>`select id from types_etablissement where nom = ${l.type}`;
     const o = t && (await creerOrganisation(l.nom, t.id, true));
     if (!o) continue;
-    const r: Reglages = o.modele.reglages;
-    r.fonctionnement.horsHoraires = true;
-    await sql`update organisations set reglages = ${json(r)} where id = ${o.id}`;
+    await sql`update organisations set reglages = ${json({ "ticket.horsHoraires": true })} where id = ${o.id}`;
     await sql`insert into utilisateurs (organisation_id, identifiant, nom, hash, role)
       values (${o.id}, ${`admin.${l.court}`}, 'Admin démo', ${hash}, 'admin')`;
     for (const [i, [nom, adresse]] of l.sites.entries()) {
@@ -64,7 +63,7 @@ export async function installerDemo() {
 export async function completerHistorique() {
   const sites = await sql<{ id: number }[]>`
     select s.id from sites s join organisations o on o.id = s.organisation_id
-    where o.demo and not exists (select 1 from tickets t where t.site_id = s.id and t.jour < current_date - 5)`;
+    where o.demo and not exists (select 1 from tickets t where t.site_id = s.id and t.jour < jour_local() - 5)`;
   for (const s of sites) await inventerHistorique(s.id);
 }
 
@@ -89,36 +88,35 @@ export async function remettreAZero() {
 const noterRaz = () => sql`insert into parametres (cle, valeur) values ('demo_raz', to_jsonb(now()))
   on conflict (cle) do update set valeur = excluded.valeur`;
 
-/** Vrai une fois par nuit, après 3 h. Si le serveur était éteint, la remise à zéro se fait au réveil. */
-export async function razDue(maintenant = new Date()) {
+/** Vrai une fois par nuit, à l'heure réglée. Si le serveur était éteint, la remise à zéro se fait au réveil. */
+export async function razDue(d = new Date()) {
   const [p] = await sql<{ valeur: string }[]>`select valeur from parametres where cle = 'demo_raz'`;
   if (!p) {
     await noterRaz(); // première mise à jour : on n'efface rien, on compte à partir d'aujourd'hui
     return false;
   }
-  const seuil = new Date(maintenant);
-  seuil.setUTCHours(3, 0, 0, 0);
-  if (seuil > maintenant) seuil.setUTCDate(seuil.getUTCDate() - 1);
-  return new Date(p.valeur) < seuil;
+  const { raz } = await lirePlateforme();
+  const nuit = (x: Date) => maintenant(new Date(x.getTime() - raz * 3_600_000)).jour;
+  return nuit(new Date(p.valeur)) < nuit(d);
 }
 
 /** Fait vivre les sites de démonstration : des usagers arrivent, des guichetiers automatiques les reçoivent. */
 async function battre() {
   await sql`update postes set vu_a = now() where utilisateur_id in (select id from utilisateurs where automate)`;
   await sql`delete from tickets t using sites s, organisations o
-    where s.id = t.site_id and o.id = s.organisation_id and o.demo and t.jour < current_date - 200`;
+    where s.id = t.site_id and o.id = s.organisation_id and o.demo and t.jour < jour_local() - 200`;
 
   await sql`delete from bornes where nom = 'Borne d’essai' and vu_a < now() - interval '2 days'`;
 
   const sites = await sql<{ id: number; attente: number }[]>`
-    select s.id, (select count(*)::int from tickets t where t.site_id = s.id and t.statut = 'attente' and t.jour = current_date) as attente
+    select s.id, (select count(*)::int from tickets t where t.site_id = s.id and t.statut = 'attente' and t.jour = jour_local()) as attente
     from sites s join organisations o on o.id = s.organisation_id where o.demo and s.actif`;
   for (const s of sites) {
     const arrivees = s.attente < 5 ? 3 : s.attente < 14 && Math.random() < 0.35 ? 1 : 0;
     const demarches = await sql<{ id: number }[]>`select id from demarches where site_id = ${s.id} and actif`;
     for (let i = 0; i < arrivees && demarches.length; i++) {
       const d = demarches[Math.floor(Math.random() * demarches.length)]!;
-      await prendreTicket(d.id, Math.random() < 0.12 ? "age" : null, null).catch(() => {});
+      await prendreTicket(d.id, { priorite: Math.random() < 0.12 ? "age" : null }).catch(() => {});
     }
   }
   const automates = await sql<{ id: number }[]>`

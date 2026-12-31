@@ -20,10 +20,10 @@ export default async function Guichet() {
   const u = await exiger("agent");
   const s = (await siteParId(u.site_id!))!;
   const poste = await posteDe(u.id); // signale aussi que le guichet est vivant
-  const v = s.reglages.vocabulaire;
+  const v = { usager: s.o["mot.usager"], usagers: s.o["mot.usagers"], guichet: s.o["mot.guichet"] };
 
   return (
-    <Habillage couleur={s.reglages.apparence.couleur}>
+    <Habillage o={s.o}>
       <Direct site={s.id} />
       <BarreEquipe nom={u.nom} accueil="/agent">
         <span className="text-gris">{s.org_nom}, {s.nom}</span>
@@ -61,7 +61,8 @@ async function Console({ agent, poste, site }: {
     demarchesOuvertes(site.id),
   ]);
   const miens = services.filter((x) => x.a_moi);
-  const { usager } = site.reglages.vocabulaire;
+  const { o } = site;
+  const usager = o["mot.usager"], fin = o["agent.enchainer"];
   const suite = t && t.etapes.length > t.etape + 1 ? t.noms_etapes[t.etape + 1] : null;
 
   return (
@@ -70,7 +71,7 @@ async function Console({ agent, poste, site }: {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl">{poste.guichet}</h1>
           <Formulaire action={agir} className="flex flex-wrap gap-2">
-            {!t && (poste.en_pause
+            {!t && (poste.en_pause || o["agent.pause"]) && (poste.en_pause
               ? <Envoyer className="btn min-h-11 py-1" name="geste" value="reprise">Reprendre</Envoyer>
               : <Envoyer className="btn btn-clair min-h-11 py-1" name="geste" value="pause">Faire une pause</Envoyer>)}
             {!t && <Envoyer className="btn btn-clair min-h-11 py-1" name="geste" value="quitter">Changer de guichet</Envoyer>}
@@ -88,6 +89,7 @@ async function Console({ agent, poste, site }: {
                 <Chrono key={t.statut} depuis={secondesDepuis(t.statut === "appele" ? t.appele_a : t.debut_a)} />
               </p>
               {t.priorite && <p className="mt-4 rounded-lg bg-fond px-4 py-3 font-bold">Prioritaire : {t.priorite}. À vérifier avec la personne.</p>}
+              {!!t.infos?.length && <dl className="mt-4 rounded-lg bg-fond px-4 py-3">{t.infos.map((x) => <div key={x.libelle}><dt className="inline text-gris">{x.libelle} : </dt><dd className="inline font-bold">{x.valeur}</dd></div>)}</dl>}
               {t.statut === "en_cours" && t.pieces.length > 0 && (
                 <div className="mt-5"><p className="font-bold">Pièces à vérifier</p>
                   <ul className="mt-1 list-disc pl-6">{t.pieces.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -96,17 +98,18 @@ async function Console({ agent, poste, site }: {
                 {t.statut === "appele" ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Envoyer className="btn btn-grand sm:col-span-2" name="geste" value="commencer">La personne est là</Envoyer>
-                    <Envoyer className="btn btn-clair" name="geste" value="rappeler">Rappeler</Envoyer>
-                    <BoutonAbsent key={t.id} depuis={secondesDepuis(t.appele_a)} delai={site.reglages.fonctionnement.delaiAbsent} />
+                    {o["agent.rappel"] && <Envoyer className="btn btn-clair" name="geste" value="rappeler">Rappeler</Envoyer>}
+                    <BoutonAbsent key={t.id} depuis={secondesDepuis(t.appele_a)} delai={o["absence.delai"]} />
                   </div>
                 ) : (
                   <div className="grid gap-3">
-                    <Envoyer className="btn btn-grand" name="geste" value="enchainer">{suite ? `Envoyer vers ${suite}, et appeler le suivant` : "Terminer et appeler le suivant"}</Envoyer>
-                    <Envoyer className="btn btn-clair" name="geste" value="terminer">{suite ? `Envoyer vers ${suite} seulement` : "Terminer seulement"}</Envoyer>
+                    {fin !== "manuel" && <Envoyer className="btn btn-grand" name="geste" value="enchainer">{suite ? `Envoyer vers ${suite}, et appeler le suivant` : "Terminer et appeler le suivant"}</Envoyer>}
+                    {fin !== "auto" && <Envoyer className={`btn ${fin === "manuel" ? "btn-grand" : "btn-clair"}`} name="geste" value="terminer">{suite ? `Envoyer vers ${suite}${fin === "manuel" ? "" : " seulement"}` : fin === "manuel" ? "Terminer" : "Terminer seulement"}</Envoyer>}
+                    {fin === "auto" && o["agent.pause"] && <Envoyer className="btn btn-clair" name="geste" value="terminerpause">Terminer, puis faire une pause</Envoyer>}
                   </div>
                 )}
               </Formulaire>
-              {services.length > 1 && (
+              {services.length > 1 && o["agent.transfert"] && (
                 <Formulaire action={agir} className="mt-7 border-t border-trait pt-5">
                   <label className="font-bold" htmlFor="vers">Mauvais service ? Transférer vers</label>
                   <div className="mt-2 flex gap-3">
@@ -131,7 +134,7 @@ async function Console({ agent, poste, site }: {
       <section>
         <h2 className="text-2xl">Dans votre file <span className="text-gris">({file.length})</span></h2>
         <ol className="carte mt-5 divide-y divide-trait">
-          {file.slice(0, 8).map((x) => (
+          {file.slice(0, o["agent.file"]).map((x) => (
             <li key={x.id} className="flex items-center gap-4 px-5 py-3">
               <span className="numero w-20 shrink-0 text-2xl">{x.numero}</span>
               <span className="min-w-0 flex-1 text-base leading-snug"><span className="block truncate">{x.demarche}</span>
@@ -141,7 +144,7 @@ async function Console({ agent, poste, site }: {
           ))}
           {!file.length && <li className="px-5 py-6 text-gris">Les nouveaux tickets apparaîtront ici.</li>}
         </ol>
-        <TicketAccueil demarches={demarches.map(({ id, nom }) => ({ id, nom }))} priorites={site.reglages.priorites} />
+        {o["agent.ticket"] && <TicketAccueil demarches={demarches.map(({ id, nom }) => ({ id, nom }))} priorites={o.priorites} imprimer={o["module.impression"]} />}
         <Link href={`/ecran/${site.org_slug}/${site.slug}`} target="_blank" className="mt-4 inline-flex min-h-11 items-center text-base underline underline-offset-4">Ouvrir l’écran de la salle d’attente</Link>
       </section>
     </div>
