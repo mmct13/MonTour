@@ -1,0 +1,14 @@
+# Démonstration gratuite sur Render. Voir « Démonstration en ligne » dans README.md.
+services:
+  - type: web
+    name: montour-ci
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile.demo
+    healthCheckPath: /api/sante
+    envVars:
+      - key: PORT
+        value: 10000
