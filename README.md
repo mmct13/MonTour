@@ -1,5 +1,7 @@
 # MonTour
 
+[![Vérifications](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml/badge.svg?branch=develop)](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml)
+
 **Les files d’attente sans la file.** L’usager voit l’attente avant de partir, prend son ticket sur son téléphone et vient quand son numéro approche. Conçu pour les administrations ivoiriennes, réglable sans toucher au code.
 
 ## Essayer
@@ -109,6 +111,12 @@ echo "DEMO=1" > .env.local
 npm run dev
 npm test                         # tests sur une base PostgreSQL jetable
 ```
+
+### Branches et vérifications
+
+Une branche par fonctionnalité (`feature/…`), fusionnée dans son sprint (`sprint/…`), puis dans `develop`. `master` reçoit les versions publiées.
+
+À chaque envoi, GitHub Actions contrôle le style et les types, joue les tests sur PostgreSQL et démarre l’installation Docker complète.
 
 ## Comment ça marche
 
