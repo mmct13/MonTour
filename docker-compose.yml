@@ -1,0 +1,35 @@
+# docker compose up -d --build, puis http://localhost:3000
+name: montour
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: montour
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-montour}
+      POSTGRES_DB: montour
+    volumes:
+      - donnees:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U montour"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://montour:${POSTGRES_PASSWORD:-montour}@db:5432/montour
+      DEMO: ${DEMO:-1}
+      ADMIN_IDENTIFIANT: ${ADMIN_IDENTIFIANT:-super}
+      ADMIN_MOT_DE_PASSE: ${ADMIN_MOT_DE_PASSE:-}
+      DOMAINE: ${DOMAINE:-localhost}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  donnees:
