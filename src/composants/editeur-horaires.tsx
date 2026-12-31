@@ -38,16 +38,16 @@ export function EditeurHoraires({ nom, depart, mettre }: { nom?: string; depart:
   );
 }
 
-/** Horaires propres à une démarche, plus étroits que ceux du site. */
-export function HorairesDemarche({ depart, site }: { depart: Horaires | null; site: Horaires }) {
+/** Horaires plus étroits que ceux du site : pour une démarche, ou pour les rendez-vous. */
+export function HorairesDemarche({ depart, site, nom = "horaires", libelle = "Horaires particuliers", aide = "Sinon, la démarche suit les horaires du site." }: { depart: Horaires | null; site: Horaires; nom?: string; libelle?: string; aide?: string }) {
   const [propres, setPropres] = useState(!!depart);
   return (
     <fieldset>
       <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5">
         <input type="checkbox" checked={propres} onChange={(e) => setPropres(e.target.checked)} className="mt-0.5 size-6 shrink-0 accent-(--marque)" />
-        <span>Horaires particuliers<span className="block text-base text-gris">Sinon, la démarche suit les horaires du site.</span></span>
+        <span>{libelle}<span className="block text-base text-gris">{aide}</span></span>
       </label>
-      {propres && <div className="mt-3"><EditeurHoraires nom="horaires" depart={depart ?? site} /></div>}
+      {propres && <div className="mt-3"><EditeurHoraires nom={nom} depart={depart ?? site} /></div>}
     </fieldset>
   );
 }

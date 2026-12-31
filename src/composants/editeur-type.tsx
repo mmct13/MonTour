@@ -67,6 +67,7 @@ export function EditeurType({ id, depart, icones }: { id: number; depart: Omit<M
                     <label className="block text-base">Icône<select value={d.icone ?? ""} onChange={(e) => demarche(i, { icone: e.target.value })} className="champ mt-1"><option value="">Aucune</option>{icones.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>
                     <label className="block text-base">Prix indicatif<input value={d.prix ?? ""} maxLength={60} onChange={(e) => demarche(i, { prix: e.target.value })} className="champ mt-1" /></label>
                   </div>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base"><input type="checkbox" checked={d.rdv !== false} onChange={(e) => demarche(i, { rdv: e.target.checked })} className="size-6 accent-(--marque)" />Proposer aussi sur rendez-vous, si le module est ouvert</label>
                   <div className="flex gap-6">
                     {i > 0 && <button type="button" className={lien} onClick={() => monter(i)}>Monter dans la liste</button>}
                     <button type="button" className={lien} onClick={() => setM({ ...m, demarches: m.demarches.filter((_, k) => k !== i) })}>Retirer cette démarche</button>

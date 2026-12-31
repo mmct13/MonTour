@@ -17,12 +17,13 @@ import { ouvrirCible } from "@/lib/cible.ts";
 import { sql } from "@/lib/db.ts";
 import { lirePeriode } from "@/lib/domaine/statistiques.ts";
 import { siteParId, type Demarche, type Site } from "@/lib/file.ts";
+import { placesDuSite } from "@/lib/rendezvous.ts";
 import { accueilDe, exiger, peutRegler } from "@/lib/session.ts";
 
 export const metadata: Metadata = { title: "Réglages du site" };
 
 const ONGLETS: [string, string, Cle?][] = [["demarches", "Démarches"], ["statistiques", "Statistiques", "module.statistiques"], ["services", "Services"], ["guichets", "Guichets"], ["equipe", "Équipe"], ["bornes", "Bornes", "module.borne"], ["horaires", "Site et horaires"], ["reglages", "Réglages"]];
-type Service = { id: number; nom: string; lettre: string; duree_min: number; actif: boolean };
+type Service = { id: number; nom: string; lettre: string; duree_min: number; actif: boolean; rdv_places: number | null };
 
 export default async function AdminSite({ params, searchParams }: { params: Promise<{ org: string; site: string }>; searchParams: Promise<{ onglet?: string; periode?: string; groupe?: string }> }) {
   const u = await exiger("super", "admin", "responsable");
@@ -35,7 +36,7 @@ export default async function AdminSite({ params, searchParams }: { params: Prom
   const onglets = ONGLETS.filter(([c, , module]) => (!module || s.o[module]) && (u.role !== "responsable" || s.o[`droits.${c}` as Cle])).map(([c, n]): [string, string] => [c, n]);
   const onglet = onglets.some(([c]) => c === demande) ? demande! : onglets[0]?.[0];
   const ctx = onglet === "reglages" ? await ouvrirCible(u, { quoi: "site", id: s.id }) : undefined;
-  const services = await sql<Service[]>`select id, nom, lettre, duree_min, actif from services where site_id = ${s.id} order by lettre`;
+  const services = await sql<Service[]>`select id, nom, lettre, duree_min, actif, rdv_places from services where site_id = ${s.id} order by lettre`;
   return (
     <Habillage o={s.o}>
       <BarreEquipe nom={u.nom} accueil={accueilDe(u)} />
@@ -85,6 +86,7 @@ async function Demarches({ s, services }: { s: Site; services: Service[] }) {
       <HorairesDemarche key={`h${JSON.stringify(d?.horaires)}`} depart={d?.horaires ?? null} site={s.horaires} />
       <Champ nom="limite" libelle="Tickets par jour" aide="Laissez vide pour ne pas limiter." type="number" min={1} max={5000} defaultValue={d?.limite_jour ?? ""} />
       {s.o["module.borne"] ? <Case nom="borne" libelle="Proposer aussi à la borne" defaultChecked={d?.borne ?? true} /> : <input type="hidden" name="borne" value={d?.borne === false ? "" : "on"} />}
+      {s.o["module.rendezvous"] ? <Case nom="rdv" libelle="Proposer aussi sur rendez-vous" defaultChecked={d?.rdv ?? true} /> : <input type="hidden" name="rdv" value={d?.rdv === false ? "" : "on"} />}
       {d && <Case nom="actif" libelle="Proposer cette démarche" defaultChecked={d.actif} />}
       <Envoyer>{d ? "Enregistrer" : "Ajouter la démarche"}</Envoyer>
     </Formulaire>
@@ -103,7 +105,8 @@ async function Demarches({ s, services }: { s: Site; services: Service[] }) {
   );
 }
 
-function Services({ s, services }: { s: Site; services: Service[] }) {
+async function Services({ s, services }: { s: Site; services: Service[] }) {
+  const rdv = s.o["module.rendezvous"], places = rdv ? await placesDuSite(s) : null;
   const libre = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].find((l) => !services.some((x) => x.lettre === l)) ?? "";
   const champs = (x?: Service) => (
     <Formulaire vider={!x} action={enregistrerService} className="space-y-5">
@@ -113,6 +116,10 @@ function Services({ s, services }: { s: Site; services: Service[] }) {
         <Champ nom="lettre" libelle="Lettre" defaultValue={x?.lettre ?? libre} required maxLength={1} />
         <Champ nom="duree" libelle="Durée (min)" type="number" min={1} max={240} defaultValue={x?.duree_min ?? 10} required />
       </div>
+      {rdv ? (
+        <Champ nom="rdv_places" libelle="Rendez-vous par créneau" type="number" min={0} max={500} defaultValue={x?.rdv_places ?? ""}
+          aide={`Vide : calculé d’après les agents, les guichets et la durée${x && x.rdv_places === null ? `, soit ${places?.get(x.id)} toutes les ${s.o["rdv.duree"]} min aujourd’hui` : ""}.`} />
+      ) : <input type="hidden" name="rdv_places" value={x?.rdv_places ?? ""} />}
       {x && <Case nom="actif" libelle="Service actif" aide="Désactivé, il masque aussi les démarches qui passent par lui." defaultChecked={x.actif} />}
       <Envoyer>{x ? "Enregistrer" : "Ajouter le service"}</Envoyer>
     </Formulaire>
@@ -121,7 +128,7 @@ function Services({ s, services }: { s: Site; services: Service[] }) {
     <>
       <p className="mb-5 text-gris">Chaque service a sa file. La durée sert de point de départ : l’estimation s’ajuste ensuite aux passages réels.</p>
       <ul className="carte divide-y divide-trait">
-        {services.map((x) => <li key={x.id}><Ligne titre={`${x.lettre}  ${x.nom}`} inactif={!x.actif} detail={`${x.duree_min} min par personne`}>{champs(x)}</Ligne></li>)}
+        {services.map((x) => <li key={x.id}><Ligne titre={`${x.lettre}  ${x.nom}`} inactif={!x.actif} detail={`${x.duree_min} min par personne${places ? `, ${places.get(x.id)} rendez-vous par créneau` : ""}`}>{champs(x)}</Ligne></li>)}
         {!services.length && <li className="px-5 py-6 text-gris">Aucun service pour le moment.</li>}
       </ul>
       <Ajout titre="Ajouter un service" ouvert={!services.length}>{champs()}</Ajout>
@@ -203,6 +210,10 @@ function Horaires({ s, peutDesactiver }: { s: Site; peutDesactiver: boolean }) {
         <legend className="font-titre text-2xl font-bold">Horaires</legend>
         <div className="mt-3"><EditeurHoraires key={JSON.stringify(s.horaires)} nom="horaires" depart={s.horaires} /></div>
       </fieldset>
+      {s.o["module.rendezvous"] && (
+        <HorairesDemarche key={`r${JSON.stringify(s.rdv_horaires)}`} nom="rdv_horaires" depart={s.rdv_horaires} site={s.horaires} libelle="Réserver certaines heures aux rendez-vous"
+          aide="Les rendez-vous ne seront proposés qu’à ces heures. Sinon, à toutes les heures d’ouverture." />
+      )}
       <Zone nom="fermetures" libelle="Jours de fermeture" aide="Propres à ce site. Une date par ligne : JJ/MM/AAAA, ou JJ/MM si elle revient chaque année. Les jours communs à tous les sites se règlent dans l’organisation." defaultValue={s.fermetures.map((d) => d.split("-").reverse().join("/")).join("\n")} />
       {peutDesactiver && <Case nom="actif" libelle="Site visible et ouvert aux tickets" defaultChecked={s.actif} />}
       <Envoyer>Enregistrer le site</Envoyer>

@@ -4,13 +4,14 @@ import type { Horaires } from "./domaine/horaires.ts";
 export type ChampDemande = { libelle: string; requis: boolean };
 export type DemarcheModele = {
   nom: string; description: string; pieces: string[]; etapes: string[];
-  icone?: string; prix?: string; horaires?: Horaires | null; champs?: ChampDemande[]; borne?: boolean; limite?: number | null;
+  icone?: string; prix?: string; horaires?: Horaires | null; champs?: ChampDemande[]; borne?: boolean; limite?: number | null; rdv?: boolean;
 };
 /** Contenu d'un type d'établissement. `reglages` ne contient que ce qui diffère du catalogue. */
 export type Modele = {
   reglages: Brut;
   horaires: Horaires;
-  services: { nom: string; lettre: string; duree: number }[];
+  rdvHoraires?: Horaires | null;
+  services: { nom: string; lettre: string; duree: number; rdv?: number | null }[];
   demarches: DemarcheModele[];
   guichets: string[];
 };
