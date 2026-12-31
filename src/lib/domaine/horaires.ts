@@ -25,28 +25,30 @@ type CleHoraire = "horaire.ouvert" | "horaire.fini" | "horaire.a" | "horaire.dem
 /** `tickets` : distribution ouverte. La phrase est composée par la voix de l'établissement. */
 export type Ouverture = { tickets: boolean; cle: CleHoraire; vars: Record<string, string>; jour?: number };
 
-const lire = (h: string) => h.replace(/^0/, "").replace(":", " h ").replace(" h 00", " h");
-const minutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
+export const direHeure = (h: string) => h.replace(/^0/, "").replace(":", " h ").replace(" h 00", " h");
+export const enMinutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
+
+export const estFerme = (fermetures: string[], jour: string) => fermetures.includes(jour) || fermetures.includes(jour.slice(5));
 
 /** `fermetures` : AAAA-MM-JJ, ou MM-JJ pour une date qui revient chaque année. `dernier` : minutes sans ticket avant la fermeture du soir. */
 export function ouverture(horaires: Horaires, fermetures: string[], dernier = 0, d = new Date()): Ouverture {
-  const ferme = (jour: string) => fermetures.includes(jour) || fermetures.includes(jour.slice(5));
+  const ferme = (jour: string) => estFerme(fermetures, jour);
   const { jour, heure, semaine } = maintenant(d);
   if (!ferme(jour)) {
     const plages = horaires[semaine] ?? [];
     const actuelle = plages.find(([a, b]) => heure >= a && heure < b);
     if (actuelle) {
-      const fini = actuelle === plages.at(-1) && minutes(heure) >= minutes(actuelle[1]) - dernier;
-      return { tickets: !fini, cle: fini ? "horaire.fini" : "horaire.ouvert", vars: { heure: lire(actuelle[1]) } };
+      const fini = actuelle === plages.at(-1) && enMinutes(heure) >= enMinutes(actuelle[1]) - dernier;
+      return { tickets: !fini, cle: fini ? "horaire.fini" : "horaire.ouvert", vars: { heure: direHeure(actuelle[1]) } };
     }
     const suivante = plages.find(([a]) => heure < a);
-    if (suivante) return { tickets: false, cle: "horaire.a", vars: { heure: lire(suivante[0]) } };
+    if (suivante) return { tickets: false, cle: "horaire.a", vars: { heure: direHeure(suivante[0]) } };
   }
   for (let i = 1; i <= 14; i++) {
     const autre = maintenant(new Date(d.getTime() + i * 86_400_000));
     const premiere = horaires[autre.semaine]?.[0];
     if (premiere && !ferme(autre.jour)) {
-      const vars = { heure: lire(premiere[0]) };
+      const vars = { heure: direHeure(premiere[0]) };
       return i === 1 ? { tickets: false, cle: "horaire.demain", vars } : { tickets: false, cle: "horaire.jour", vars, jour: autre.semaine - 1 };
     }
   }

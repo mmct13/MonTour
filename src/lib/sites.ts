@@ -8,12 +8,12 @@ export class Refus extends Error {}
 /** `o` : les réglages qui s'appliquent ici, type, organisation puis site. */
 export type Site = {
   id: number; organisation_id: number; slug: string; nom: string; adresse: string;
-  horaires: Horaires; fermetures: string[]; actif: boolean; reglages: Brut; org_reglages: Brut; base: Brut;
+  horaires: Horaires; rdv_horaires: Horaires | null; fermetures: string[]; actif: boolean; reglages: Brut; org_reglages: Brut; base: Brut;
   org_slug: string; org_nom: string; type_nom: string; logo: string | null; image_v: string | null; demo: boolean; o: Options;
 };
 
 const COLONNES = sql`
-  s.id, s.organisation_id, s.slug, s.nom, s.adresse, s.horaires, s.fermetures, s.actif, s.reglages,
+  s.id, s.organisation_id, s.slug, s.nom, s.adresse, s.horaires, s.rdv_horaires, s.fermetures, s.actif, s.reglages,
   o.slug as org_slug, o.nom as org_nom, o.type_nom, o.base, o.reglages as org_reglages, o.logo, o.image_v, o.demo`;
 
 const habiller = (l: Omit<Site, "o">[]): Site[] => l.map((s) => ({ ...s, o: resoudre(s.base, s.org_reglages, s.reglages) }));

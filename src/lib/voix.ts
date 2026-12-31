@@ -1,3 +1,5 @@
+import { semaineDe } from "./domaine/creneaux.ts";
+import { direHeure } from "./domaine/horaires.ts";
 import { CATALOGUE, resoudre, type CleTexte, type Options } from "./catalogue.ts";
 
 type Vars = Record<string, string | number>;
@@ -18,7 +20,17 @@ export function creerVoix(o: Options, traductions: Traductions = {}, produit = "
   const attente = (minutes: number | null) => { const a = lireAttente(minutes); return t(a.cle, a.vars); };
   const horaire = (e: { cle: CleTexte; vars: Vars; jour?: number }) =>
     t(e.cle, e.jour === undefined ? e.vars : { ...e.vars, jour: t("horaire.jours").split(",")[e.jour]?.trim() ?? "" });
-  return { o, t, d, avant, attente, horaire };
+  /** « AAAA-MM-JJ » en toutes lettres. */
+  const jour = (j: string) => {
+    const x = new Date(`${j}T00:00:00Z`), n = x.getUTCDate(), mois = t("rdv.mois");
+    const parmi = (liste: string, i: number) => liste.split(",")[i]?.trim() ?? "";
+    return t("rdv.date", { jour: parmi(t("horaire.jours"), semaineDe(j) - 1), n: n === 1 && mois === o["rdv.mois"] ? "1er" : n, mois: parmi(mois, x.getUTCMonth()) });
+  };
+  /** Le jour de la semaine, puis le reste de la date. */
+  const jourEnDeux = (j: string) => { const semaine = t("horaire.jours").split(",")[semaineDe(j) - 1]?.trim() ?? ""; return [semaine, jour(j).replace(semaine, "").replace(/^[\s,]+|[\s,]+$/g, "")] as const; };
+  /** « HH:MM » comme on le dit. */
+  const heure = (h: string) => t("rdv.heure", { heure: direHeure(h) });
+  return { o, t, d, avant, attente, horaire, jour, jourEnDeux, heure };
 }
 export type Voix = ReturnType<typeof creerVoix>;
 
