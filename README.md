@@ -1,16 +1,26 @@
 # MonTour
 
-[![Vérifications](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml/badge.svg?branch=develop)](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml)
+[![Vérifications](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml/badge.svg?branch=master)](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml)
 
 **Les files d’attente sans la file.** L’usager voit l’attente avant de partir, prend son ticket sur son téléphone et vient quand son numéro approche. Conçu pour les administrations ivoiriennes, réglable sans toucher au code.
 
-## Essayer
+## Essayer en ligne
+
+**[montour-ci.onrender.com](https://montour-ci.onrender.com)**
+
+Hébergement gratuit : si personne n’est passé récemment, **le premier chargement prend une à deux minutes**. Les établissements (mairie, hôpital, impôts) sont fictifs, et la page de connexion propose des comptes pour essayer chaque rôle.
+
+## Essayer sur son ordinateur
+
+Il faut Docker.
 
 ```bash
+git clone https://github.com/mmct13/q-serve.git
+cd q-serve
 docker compose up -d --build
 ```
 
-Ouvrez http://localhost:3000. Des établissements **fictifs** (mairie, hôpital, impôts) s’animent tout seuls, et la page de connexion propose des comptes de démonstration.
+Ouvrez http://localhost:3000. Les mêmes établissements fictifs s’animent tout seuls.
 
 Pour voir un appel se propager, ouvrez côte à côte un ticket, la console agent et l’écran TV.
 
@@ -23,6 +33,7 @@ Pour voir un appel se propager, ouvrez côte à côte un ticket, la console agen
 | `/ticket/…` | Usagers | Suivre son tour en direct, être alerté à l’appel |
 | `/rendez-vous/…` | Usagers | Retrouver son rendez-vous, le déplacer, l’annuler, confirmer son arrivée |
 | `/ecran/…` | Salle d’attente | Numéro appelé, annonce vocale, temps d’attente, QR code |
+| `/borne` | Accueil sur place | Prendre un ticket sur un écran tactile et l’imprimer, confirmer un rendez-vous |
 | `/agent` | Agents | Appeler, rappeler, recevoir, transférer, faire une pause |
 | `/admin/…` | Responsables, administrateurs | Tout régler |
 | `/super` | Éditeur | Créer des organisations et des types d’établissement |
@@ -33,7 +44,7 @@ Chaque organisation a son adresse (`clinique.montour.ci`, ou `clinique.localhost
 
 Les identifiants sont propres à chaque client : deux établissements peuvent avoir un compte `accueil`. Sans sous-domaine (réseau local, adresse IP), on se connecte avec `accueil@clinique`.
 
-## Tout est réglable
+## Comment un établissement est organisé
 
 **Organisation → Sites → Services → Guichets**
 
@@ -70,7 +81,7 @@ Restent fixes : la séparation entre clients, la protection des mots de passe, l
 
 Onglet « Statistiques » de chaque organisation et de chaque site : file en direct, attente, heures de pointe, absents, avis, comparaison des sites, export pour Excel.
 Les chiffres sont donnés par service et par guichet, **jamais par agent**, y compris dans l’export. Les avis sont exportés par jour, pas passage par passage.
-La demande d’avis se coupe dans « Règles et messages ».
+La demande d’avis, sa question et ses réponses se règlent dans « Réglages », « Avis après la visite ».
 
 ## Rendez-vous
 
@@ -89,10 +100,12 @@ Avec `DEMO=1`, tout est remis à zéro chaque nuit à 3 h (heure d’Abidjan), o
 
 ### Gratuitement sur Render
 
+La démonstration publique tourne ainsi, et se met à jour à chaque fusion dans `master`.
+
 `render.yaml` et `Dockerfile.demo` mettent la démonstration en ligne sans frais : sur [Render](https://dashboard.render.com), « New », « Blueprint », puis ce dépôt.
 
 - L’application et PostgreSQL partagent un seul conteneur, car la base gratuite de Render expire au bout de 30 jours. **Rien n’est conservé** : la démonstration repart de zéro à chaque réveil.
-- Sans visite pendant 15 minutes, elle s’endort. La visite suivante attend environ une minute.
+- Sans visite pendant 15 minutes, elle s’endort. La visite suivante attend une à deux minutes.
 - Sans sous-domaines (`ADRESSE_UNIQUE=1`), tous les établissements partagent la même adresse et un compte créé se connecte avec `identifiant@organisation`.
 - Pour un vrai client, suivez « Installation réelle », avec une base séparée et sauvegardée.
 
@@ -125,7 +138,7 @@ npm test                         # tests sur une base PostgreSQL jetable
 
 Une branche par fonctionnalité (`feature/…`), fusionnée dans son sprint (`sprint/…`), puis dans `develop`. `master` reçoit les versions publiées.
 
-À chaque envoi, GitHub Actions contrôle le style et les types, joue les tests sur PostgreSQL et démarre l’installation Docker complète.
+À chaque envoi, GitHub Actions contrôle le style et les types, joue les tests sur PostgreSQL, démarre l’installation Docker complète et la démonstration en ligne. `master` refuse le code qui échoue.
 
 ## Comment ça marche
 
@@ -133,7 +146,7 @@ Une branche par fonctionnalité (`feature/…`), fusionnée dans son sprint (`sp
 - **Temps réel** : chaque mouvement émet un `NOTIFY` PostgreSQL, relayé aux écrans par Server-Sent Events.
 - **Attente estimée** : la file est déroulée sur les guichets réellement ouverts, avec la durée médiane des derniers passages.
 - **Priorités** : elles avancent l’heure d’arrivée d’un nombre de minutes. Personne n’est bloqué indéfiniment.
-- **Vie privée** : ni nom, ni téléphone. Seul un cookie technique évite les tickets en double.
+- **Vie privée** : ni nom, ni téléphone par défaut. Si un établissement demande des informations, elles sont effacées après la journée. Seul un cookie technique évite les tickets en double.
 - **Notifications** : clés créées au premier démarrage et gardées en base. L’adresse du téléphone est effacée une fois le ticket clos.
 - **Sécurité** : mots de passe hachés (scrypt), sessions révocables, droits vérifiés sur chaque action, journal des réglages.
 
