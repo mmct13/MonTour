@@ -6,14 +6,14 @@ import { creerOrganisation, creerSite, json, modeleDepuisSite, noter } from "@/l
 import { verifierContenu } from "@/lib/contenu.ts";
 import { nouveauCode } from "@/lib/bornes.ts";
 import { signaler, sql } from "@/lib/db.ts";
-import { enDemo, remettreAZero, SUPER_DEMO } from "@/lib/demo.ts";
+import { DEMO_JETABLE, enDemo, remettreAZero, SUPER_DEMO } from "@/lib/demo.ts";
 import { verifierHoraires, type Horaires } from "@/lib/domaine/horaires.ts";
 import { Refus, siteParId } from "@/lib/file.ts";
 import { rdvSurFermeture } from "@/lib/rendezvous.ts";
 import { pluriel } from "@/lib/domaine/texte.ts";
 import { optionsOrganisation } from "@/lib/sites.ts";
 import { CLES_TEXTE } from "@/lib/voix.ts";
-import { adressePublique } from "@/lib/hote.ts";
+import { adressePublique, identifiantComplet } from "@/lib/hote.ts";
 import { hacher, motDePasseProvisoire } from "@/lib/motdepasse.ts";
 import { CATALOGUE, dateValide, type Cle, type CleTexte } from "@/lib/catalogue.ts";
 import type { ChampDemande, Modele } from "@/lib/reglages.ts";
@@ -110,6 +110,7 @@ export async function razDemo(): Promise<Retour> {
   return tenter(async () => {
     await exiger("super");
     if (!enDemo()) throw new Refus("Le mode démonstration n’est pas actif.");
+    if (DEMO_JETABLE) throw new Refus("Cette démonstration repart de zéro toute seule quand plus personne ne l’utilise.");
     if (!(await remettreAZero())) throw new Refus("Une remise à zéro est déjà en cours.");
     return "La démonstration est remise à zéro.";
   });
@@ -357,7 +358,7 @@ export async function enregistrerMembre(_: Retour, f: FormData) {
           values (${orgId}, ${site?.id ?? null}, ${identifiant}, ${nom}, ${await hacher(mdp)}, ${role}) returning id`;
         await tx`insert into agent_services select ${n!.id}::int, id from services where site_id = ${site?.id ?? 0} and id = any(${services})`;
       });
-      retour = `Compte créé.\nConnexion : ${await adressePublique(o.slug)}/connexion\nIdentifiant : ${identifiant}\nMot de passe provisoire : ${mdp}\nNotez-le maintenant, il ne sera plus affiché.`;
+      retour = `Compte créé.\nConnexion : ${await adressePublique(o.slug)}/connexion\nIdentifiant : ${identifiantComplet(identifiant, o.slug)}\nMot de passe provisoire : ${mdp}\nNotez-le maintenant, il ne sera plus affiché.`;
     }
     await tracer(u, orgId, `Équipe : ${nom} (${role}) ${id ? "modifié" : "ajouté"}`);
     if (site) await signaler(sql, site.id);
@@ -382,13 +383,16 @@ export async function nouvelleOrganisation(_: Retour, f: FormData) {
     await sql`insert into utilisateurs (organisation_id, identifiant, nom, hash, role)
       values (${o.id}, ${identifiant}, ${admin}, ${await hacher(mdp)}, 'admin')`;
     await tracer(u, o.id, `Organisation « ${nom} » créée`);
-    return `« ${nom} » est prête.\nConnexion : ${await adressePublique(o.slug)}/connexion\nIdentifiant : ${identifiant}\nMot de passe provisoire : ${mdp}\nNotez-le maintenant, il ne sera plus affiché.${estPublic(u) ? `\n${TEMPORAIRE}` : ""}`;
+    return `« ${nom} » est prête.\nConnexion : ${await adressePublique(o.slug)}/connexion\nIdentifiant : ${identifiantComplet(identifiant, o.slug)}\nMot de passe provisoire : ${mdp}\nNotez-le maintenant, il ne sera plus affiché.${estPublic(u) ? `\n${TEMPORAIRE}` : ""}`;
   });
 }
 
 export async function basculerOrganisation(_: Retour, f: FormData) {
   return tenter(async () => {
     const u = await exiger("super");
+    if (estPublic(u) && (await sql`select 1 from organisations where id = ${ident(f, "organisation")} and demo`).length) {
+      throw new Refus("En démonstration, les établissements fictifs restent ouverts. Créez une organisation pour essayer.");
+    }
     const [o] = await sql<{ id: number; nom: string; actif: boolean }[]>`
       update organisations set actif = not actif where id = ${ident(f, "organisation")} returning id, nom, actif`;
     if (!o) throw new Refus("Organisation inconnue.");

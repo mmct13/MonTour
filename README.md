@@ -87,6 +87,15 @@ Le module est **fermé au départ** : le super-administrateur l’ouvre client p
 
 Avec `DEMO=1`, tout est remis à zéro chaque nuit à 3 h (heure d’Abidjan), ou au réveil si le serveur était éteint. Sont effacés : les établissements fictifs et ce qui a été créé avec `super.demo`. Les autres organisations ne sont pas touchées. Le bouton « Remettre à zéro maintenant » est dans l’espace super-administrateur.
 
+### Gratuitement sur Render
+
+`render.yaml` et `Dockerfile.demo` mettent la démonstration en ligne sans frais : sur [Render](https://dashboard.render.com), « New », « Blueprint », puis ce dépôt.
+
+- L’application et PostgreSQL partagent un seul conteneur, car la base gratuite de Render expire au bout de 30 jours. **Rien n’est conservé** : la démonstration repart de zéro à chaque réveil.
+- Sans visite pendant 15 minutes, elle s’endort. La visite suivante attend environ une minute.
+- Sans sous-domaines (`ADRESSE_UNIQUE=1`), tous les établissements partagent la même adresse et un compte créé se connecte avec `identifiant@organisation`.
+- Pour un vrai client, suivez « Installation réelle », avec une base séparée et sauvegardée.
+
 ## Installer une borne
 
 1. Dans les réglages du site, onglet « Bornes », ajoutez la borne : un code valable 15 minutes s’affiche.

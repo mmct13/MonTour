@@ -28,6 +28,8 @@ const LIEUX = [
 const FERIES = ["01-01", "05-01", "08-07", "08-15", "11-01", "11-15", "12-25"];
 
 export const enDemo = () => process.env.DEMO === "1";
+/** Conteneur tout-en-un (Dockerfile.demo) : un redémarrage suffit à tout remettre à zéro. */
+export const DEMO_JETABLE = process.env.DEMO_JETABLE === "1";
 
 export async function installerDemo() {
   if ((await sql`select 1 from organisations where demo limit 1`).length) return;
@@ -170,7 +172,7 @@ export function animerDemo() {
   const tour = async () => {
     if (occupe) return;
     occupe = true;
-    await razDue().then((due) => (due ? remettreAZero() : null)).then(battre).catch((e) => console.error("[démo]", e));
+    await razDue().then((due) => (due ? (DEMO_JETABLE ? process.exit(1) : remettreAZero()) : null)).then(battre).catch((e) => console.error("[démo]", e));
     occupe = false;
   };
   void tour();
