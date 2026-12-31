@@ -8,8 +8,8 @@ import { Formulaire } from "@/composants/formulaire.tsx";
 import { sql } from "@/lib/db.ts";
 import { COMPTES_DEMO, enDemo, MOT_DE_PASSE_DEMO } from "@/lib/demo.ts";
 import { orgImposee } from "@/lib/hote.ts";
-import type { Reglages } from "@/lib/reglages.ts";
 import { accueilDe, utilisateur } from "@/lib/session.ts";
+import { resoudre, type Brut } from "@/lib/catalogue.ts";
 
 export const metadata: Metadata = { title: "Connexion" };
 
@@ -17,12 +17,12 @@ export default async function Connexion() {
   const u = await utilisateur();
   if (u) redirect(accueilDe(u));
   const slug = await orgImposee();
-  const [o] = slug ? await sql<{ nom: string; logo: string | null; reglages: Reglages; type_nom: string; demo: boolean }[]>`
-    select nom, logo, reglages, type_nom, demo from organisations where slug = ${slug} and actif` : [];
+  const [o] = slug ? await sql<{ nom: string; logo: string | null; base: Brut; reglages: Brut; type_nom: string; demo: boolean }[]>`
+    select nom, logo, base, reglages, type_nom, demo from organisations where slug = ${slug} and actif` : [];
   if (slug && !o) notFound();
   const comptes = !enDemo() ? [] : o ? COMPTES_DEMO.filter((c) => o.demo && c.ou === o.type_nom) : COMPTES_DEMO;
   return (
-    <Habillage couleur={o?.reglages.apparence.couleur ?? "#00664a"}>
+    <Habillage o={resoudre(o?.base ?? {}, o?.reglages ?? {})}>
       <div className="bg-marque text-sur-marque">
         <Link href="/" className="mx-auto flex max-w-md items-center gap-4 px-5 py-6 font-titre text-2xl font-bold">
           {/* eslint-disable-next-line @next/next/no-img-element */}

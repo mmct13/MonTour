@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Retour } from "@/composants/formulaire.tsx";
-import { annulerTicket, donnerAvis, prendreTicket, Refus, revenir } from "@/lib/file.ts";
+import { annulerTicket, commenter, donnerAvis, prendreTicket, Refus, revenir } from "@/lib/file.ts";
 import { abonnementValide, abonner } from "@/lib/notifications.ts";
 import { enHttps } from "@/lib/session.ts";
+import { COOKIE_LANGUE } from "@/lib/visiteur.ts";
 
 const APPAREIL = "mt_appareil";
 
@@ -22,7 +23,10 @@ export async function prendre(_: Retour, f: FormData): Promise<Retour> {
   try {
     const id = Number(f.get("demarche"));
     if (!Number.isSafeInteger(id)) throw new Refus("Cette démarche n’est plus proposée.");
-    jeton = await prendreTicket(id, String(f.get("priorite") ?? "") || null, appareil);
+    jeton = await prendreTicket(id, {
+      priorite: String(f.get("priorite") ?? "") || null, appareil, langue: Number(c.get(COOKIE_LANGUE)?.value) || null,
+      infos: [0, 1, 2, 3, 4].map((i) => String(f.get(`info${i}`) ?? "")),
+    });
   } catch (e) {
     if (e instanceof Refus) return { erreur: e.message };
     throw e;
@@ -54,6 +58,24 @@ export async function noterVisite(_: Retour, f: FormData): Promise<Retour> {
     if (e instanceof Refus) return { erreur: e.message };
     throw e;
   }
+}
+
+export async function commenterVisite(_: Retour, f: FormData): Promise<Retour> {
+  try {
+    await commenter(String(f.get("jeton")), String(f.get("commentaire") ?? ""));
+    revalidatePath("/ticket/[jeton]", "page");
+    return null;
+  } catch (e) {
+    if (e instanceof Refus) return { erreur: e.message };
+    throw e;
+  }
+}
+
+export async function choisirLangue(f: FormData) {
+  const id = Number(f.get("langue"));
+  const c = await cookies();
+  if (id && Number.isSafeInteger(id)) c.set(COOKIE_LANGUE, String(id), { httpOnly: true, sameSite: "lax", secure: await enHttps(), path: "/", maxAge: 30 * 86_400 });
+  else c.delete(COOKIE_LANGUE);
 }
 
 export async function abonnerTicket(jeton: string, a: unknown) {

@@ -2,13 +2,15 @@ import type { TransactionSql } from "postgres";
 import { sql, signaler } from "./db.ts";
 import { estimer, type EnFile } from "./domaine/estimation.ts";
 import { ouverture, type Horaires } from "./domaine/horaires.ts";
+import { formerNumero } from "./domaine/texte.ts";
+import { voixDe } from "./langues.ts";
 import { envoyer, oublierAbonnements, preparerAppel, preparerApproche } from "./notifications.ts";
-import type { Reglages } from "./reglages.ts";
+import type { ChampDemande } from "./reglages.ts";
+import { Refus, siteParId, type Site } from "./sites.ts";
 
-/** Erreur prévue, dont le message peut être montré tel quel. */
-export class Refus extends Error {}
+export { listerSites, Refus, siteParId, trouverSite, type Site } from "./sites.ts";
 
-const JOUR = sql`(now() at time zone 'Africa/Abidjan')::date`;
+const JOUR = sql`jour_local()`;
 /** Un poste sans nouvelles depuis 3 minutes n'est plus considéré comme ouvert. */
 const VIVANT = sql`vu_a > now() - interval '3 minutes'`;
 /** La priorité avance l'heure d'arrivée : elle fait gagner du temps sans jamais bloquer les autres. */
@@ -16,46 +18,31 @@ const ORDRE = sql`t.entre_a - make_interval(mins => t.avance_min), t.id`;
 
 export type Statut = "attente" | "appele" | "en_cours" | "termine" | "absent" | "annule";
 
-export type Site = {
-  id: number; organisation_id: number; slug: string; nom: string; adresse: string;
-  horaires: Horaires; fermetures: string[]; actif: boolean;
-  org_slug: string; org_nom: string; type_nom: string; reglages: Reglages; logo: string | null; demo: boolean;
-};
-
-const COLONNES_SITE = sql`
-  s.id, s.organisation_id, s.slug, s.nom, s.adresse, s.horaires, s.fermetures, s.actif,
-  o.slug as org_slug, o.nom as org_nom, o.type_nom, o.reglages, o.logo, o.demo`;
-
-export async function trouverSite(org: string, site: string) {
-  const [s] = await sql<Site[]>`
-    select ${COLONNES_SITE} from sites s join organisations o on o.id = s.organisation_id
-    where o.slug = ${org} and s.slug = ${site} and s.actif and o.actif`;
-  return s;
-}
-
-export async function siteParId(id: number) {
-  const [s] = await sql<Site[]>`
-    select ${COLONNES_SITE} from sites s join organisations o on o.id = s.organisation_id where s.id = ${id}`;
-  return s;
-}
-
-export async function listerSites(org?: string) {
-  return sql<Site[]>`
-    select ${COLONNES_SITE} from sites s join organisations o on o.id = s.organisation_id
-    where s.actif and o.actif ${org ? sql`and o.slug = ${org}` : sql``} order by o.nom, s.nom`;
-}
-
 export type Demarche = {
   id: number; nom: string; description: string; pieces: string[]; etapes: number[]; limite_jour: number | null;
+  icone: string; prix: string; horaires: Horaires | null; champs: ChampDemande[]; borne: boolean;
 };
 
 /** Démarches proposables : actives, avec toutes leurs étapes actives. */
 export async function demarchesOuvertes(siteId: number) {
   return sql<Demarche[]>`
-    select d.id, d.nom, d.description, d.pieces, d.etapes, d.limite_jour from demarches d
+    select d.id, d.nom, d.description, d.pieces, d.etapes, d.limite_jour, d.icone, d.prix, d.horaires, d.champs, d.borne from demarches d
     where d.site_id = ${siteId} and d.actif
       and not exists (select 1 from unnest(d.etapes) e left join services s on s.id = e where s.actif is not true)
-    order by d.id`;
+    order by d.rang, d.id`;
+}
+
+const horaireDuSite = (s: Site, d?: Date) => ouverture(s.horaires, [...s.fermetures, ...s.o["horaire.feries"]], s.o["horaire.dernier"], d);
+
+/** Peut-on prendre un ticket, et que dit-on des horaires ? Une démarche peut avoir ses propres horaires, plus étroits. */
+export function disponibilite(s: Site, d?: Pick<Demarche, "horaires">) {
+  const e = horaireDuSite(s);
+  if (!e.tickets && !s.o["ticket.horsHoraires"]) return { possible: false, etat: e };
+  if (d?.horaires) {
+    const x = ouverture(d.horaires, [...s.fermetures, ...s.o["horaire.feries"]], s.o["horaire.dernier"]);
+    if (!x.tickets) return { possible: false, etat: x };
+  }
+  return { possible: true, etat: e.tickets ? e : { ...e, cle: "horaire.toujours" as const } };
 }
 
 export type EtatFile = {
@@ -106,44 +93,56 @@ export async function etatFile(siteId: number): Promise<EtatFile> {
 
 export type Canal = "mobile" | "borne" | "accueil";
 
-export async function prendreTicket(demarcheId: number, priorite: string | null, appareil: string | null, canal: Canal = "mobile") {
+type Demande = { priorite?: string | null; appareil?: string | null; canal?: Canal; infos?: string[]; langue?: number | null };
+
+export async function prendreTicket(demarcheId: number, { priorite, appareil = null, canal = "mobile", infos = [], langue = null }: Demande = {}) {
   return sql.begin(async (tx) => {
     const [d] = await tx<(Demarche & { site_id: number })[]>`
       select d.* from demarches d join sites s on s.id = d.site_id join organisations o on o.id = s.organisation_id
       where d.id = ${demarcheId} and d.actif and s.actif and o.actif`;
-    if (!d) throw new Refus("Cette démarche n’est plus proposée.");
-    const [site] = await tx<Site[]>`
-      select ${COLONNES_SITE} from sites s join organisations o on o.id = s.organisation_id where s.id = ${d.site_id}`;
-    const services = await tx<{ id: number; lettre: string }[]>`
-      select id, lettre from services where id = any(${d.etapes}) and actif`;
-    const premier = services.find((s) => s.id === d.etapes[0]);
+    const site = d && (await siteParId(d.site_id, tx));
+    const services = d ? await tx<{ id: number; lettre: string }[]>`
+      select id, lettre from services where id = any(${d.etapes}) and actif` : [];
+    const premier = services.find((s) => s.id === d?.etapes[0]);
     if (!site || !premier || new Set(d.etapes).size !== services.length) throw new Refus("Cette démarche n’est plus proposée.");
+    const o = site.o;
+    if (canal === "borne" && !(o["module.borne"] && d.borne)) throw new Refus("Cette démarche n’est pas proposée à la borne.");
 
-    const etat = ouverture(site.horaires, site.fermetures);
-    if (!etat.ouvert && !site.reglages.fonctionnement.horsHoraires) throw new Refus(`${etat.texte}.`);
+    const voix = await voixDe(site, langue, tx);
+    const dispo = disponibilite(site, d);
+    if (!dispo.possible) throw new Refus(`${voix.horaire(dispo.etat)}.`);
+    // À la borne et à l'accueil, l'agent posera les questions de vive voix.
+    const reponses = canal !== "mobile" ? [] : d.champs.map((c, i) => {
+      const valeur = (infos[i] ?? "").trim().slice(0, 100);
+      if (c.requis && !valeur) throw new Refus(`Renseignez « ${voix.d(c.libelle)} ».`);
+      return { libelle: c.libelle, valeur };
+    }).filter((x) => x.valeur);
 
     // Une seule distribution à la fois par site : ni doublon, ni dépassement de la limite du jour.
     await tx`select pg_advisory_xact_lock(1, ${site.id})`;
     if (appareil) {
-      const [deja] = await tx<{ jeton: string }[]>`
-        select jeton from tickets where site_id = ${site.id} and jour = ${JOUR} and appareil = ${appareil}
-          and statut in ('attente', 'appele', 'en_cours') limit 1`;
+      const siens = await tx<{ jeton: string; double: boolean }[]>`
+        select jeton, demarche_id = ${d.id} and cree_a > clock_timestamp() - interval '5 seconds' as double from tickets
+        where site_id = ${site.id} and jour = ${JOUR} and appareil = ${appareil} and statut in ('attente', 'appele', 'en_cours') order by id desc`;
+      const deja = siens.length >= o["ticket.parAppareil"] ? siens[0] : siens.find((x) => x.double);
       if (deja) return deja.jeton;
     }
     if (d.limite_jour) {
       const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
         select count(*)::int as n from tickets where demarche_id = ${d.id} and jour = ${JOUR} and statut <> 'annule'`;
-      if (n >= d.limite_jour) throw new Refus("Tous les tickets du jour ont été distribués pour cette démarche.");
+      if (n >= d.limite_jour) throw new Refus(voix.t("refus.complet"));
     }
+    const lettre = o["numero.lettre"] ? premier.lettre : "";
     const [{ dernier } = { dernier: 0 }] = await tx<{ dernier: number }[]>`
-      insert into compteurs (site_id, jour, lettre, dernier) values (${site.id}, ${JOUR}, ${premier.lettre}, 1)
+      insert into compteurs (site_id, jour, lettre, dernier) values (${site.id}, ${JOUR}, ${lettre}, ${o["numero.depart"]})
       on conflict (site_id, jour, lettre) do update set dernier = compteurs.dernier + 1 returning dernier`;
+    const numero = formerNumero(o, premier.lettre, dernier);
 
-    const p = site.reglages.priorites.find((x) => x.cle === priorite);
+    const p = o.priorites.find((x) => x.cle === priorite);
     const [t] = await tx<{ jeton: string }[]>`
-      insert into tickets (site_id, demarche_id, jour, numero, etapes, service_id, priorite, avance_min, appareil, canal)
-      values (${site.id}, ${d.id}, ${JOUR}, ${premier.lettre + String(dernier).padStart(3, "0")}, ${d.etapes},
-        ${premier.id}, ${p?.libelle ?? null}, ${p?.avance ?? 0}, ${appareil}, ${canal})
+      insert into tickets (site_id, demarche_id, jour, numero, etapes, service_id, priorite, avance_min, appareil, canal, infos, langue_id)
+      values (${site.id}, ${d.id}, ${JOUR}, ${numero}, ${d.etapes}, ${premier.id}, ${p?.libelle ?? null}, ${p?.avance ?? 0}, ${appareil}, ${canal},
+        ${reponses.length ? sql.json(reponses) : null}, (select id from langues where id = ${langue} and organisation_id = ${site.organisation_id}))
       returning jeton`;
     await signaler(tx, site.id);
     return t!.jeton;
@@ -154,54 +153,67 @@ export type Ticket = {
   id: string; jeton: string; site_id: number; numero: string; etapes: number[]; etape: number; service_id: number;
   statut: Statut; priorite: string | null; guichet: string | null; demarche: string; pieces: string[]; service: string;
   cree_a: Date; appele_a: Date | null; annonce_a: Date | null; debut_a: Date | null; fin_a: Date | null; noms_etapes: string[];
-  du_jour: boolean; retour_possible: boolean; avis: number | null;
+  du_jour: boolean; retours: number; absent_depuis: number | null; avis: number | null; avis_sur: number | null; commentaire: string | null;
+  infos: { libelle: string; valeur: string }[] | null; langue_id: number | null; canal: Canal;
 };
+/** Ce dont les pages publiques ont besoin, réglages du site compris. */
+export type TicketPublic = Ticket & { site: Site; retour_possible: boolean };
 
 const COLONNES_TICKET = sql`
   t.id, t.jeton, t.site_id, t.numero, t.etapes, t.etape, t.service_id, t.statut, t.priorite, g.nom as guichet,
   d.nom as demarche, d.pieces, s.nom as service, t.cree_a, t.appele_a, t.annonce_a, t.debut_a, t.fin_a, t.avis,
   array(select x.nom from unnest(t.etapes) with ordinality e(id, n) join services x on x.id = e.id order by e.n) as noms_etapes,
-  t.jour = ${JOUR} as du_jour,
-  (t.statut = 'absent' and t.jour = ${JOUR} and t.retours = 0 and t.fin_a > now() - make_interval(mins =>
-    (select (o.reglages->'fonctionnement'->>'delaiRetour')::int from sites y join organisations o on o.id = y.organisation_id
-     where y.id = t.site_id))) as retour_possible`;
+  t.jour = ${JOUR} as du_jour, t.retours, extract(epoch from now() - t.fin_a)::float / 60 as absent_depuis,
+  t.avis_sur, t.commentaire, t.infos, t.langue_id, t.canal`;
 const JOINTURES = sql`
   from tickets t join demarches d on d.id = t.demarche_id join services s on s.id = t.service_id
   left join guichets g on g.id = t.guichet_id`;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export async function lireTicket(jeton: string) {
+export async function lireTicket(jeton: string): Promise<TicketPublic | undefined> {
   if (!UUID.test(jeton)) return undefined;
   const [t] = await sql<Ticket[]>`select ${COLONNES_TICKET} ${JOINTURES} where t.jeton = ${jeton}`;
-  return t;
+  const site = t && (await siteParId(t.site_id));
+  if (!site) return undefined;
+  const retour_possible = t.statut === "absent" && t.du_jour && t.retours < site.o["absence.retours"] && t.absent_depuis! < site.o["absence.retour"];
+  return { ...t, site, retour_possible };
 }
 
 export async function annulerTicket(jeton: string) {
   if (!UUID.test(jeton)) return;
   const [t] = await sql<{ site_id: number }[]>`
-    update tickets set statut = 'annule', fin_a = now() where jeton = ${jeton} and statut = 'attente' returning site_id`;
+    update tickets set statut = 'annule', fin_a = now(), infos = null where jeton = ${jeton} and statut = 'attente' returning site_id`;
   if (t) await signaler(sql, t.site_id);
 }
 
-/** Un absent peut reprendre sa place une seule fois, dans le délai réglé par l'administration. */
+/** Un absent peut reprendre sa place, dans le délai et le nombre de fois réglés par l'administration. */
 export async function revenir(jeton: string) {
   const t = await lireTicket(jeton);
   if (!t?.retour_possible) throw new Refus("Le délai pour reprendre votre place est dépassé. Prenez un nouveau ticket.");
   await sql`
     update tickets set statut = 'attente', retours = retours + 1, guichet_id = null, agent_id = null,
       appele_a = null, annonce_a = null, debut_a = null, fin_a = null
-    where jeton = ${jeton} and statut = 'absent' and retours = 0`;
+    where jeton = ${jeton} and statut = 'absent' and retours = ${t.retours}`;
   await signaler(sql, t.site_id);
 }
 
 /** Un avis par ticket, modifiable jusqu'au soir, seulement après un passage terminé. */
 export async function donnerAvis(jeton: string, note: number) {
-  if (!UUID.test(jeton) || ![1, 2, 3].includes(note)) throw new Refus("Choisissez une des trois réponses.");
-  const r = await sql`
-    update tickets t set avis = ${note} from sites s join organisations o on o.id = s.organisation_id
-    where t.jeton = ${jeton} and t.statut = 'termine' and t.jour = ${JOUR} and s.id = t.site_id
-      and coalesce((o.reglages->'fonctionnement'->>'avis')::boolean, true)`;
+  const t = await lireTicket(jeton);
+  const choix = t?.site.o["avis.choix"] ?? [];
+  if (!Number.isInteger(note) || note < 1 || note > choix.length) throw new Refus("Choisissez une des réponses proposées.");
+  const r = await sql`update tickets set avis = ${note}, avis_sur = ${choix.length}, avis_texte = ${choix[choix.length - note]!}
+    where jeton = ${jeton} and statut = 'termine' and jour = ${JOUR} and ${avisOuvert(t!.site)}`;
+  if (!r.count) throw new Refus("Il n’est plus possible de donner un avis pour ce ticket.");
+}
+export const avisOuvert = (s: Site) => s.o["module.avis"] && s.o["avis.actif"];
+
+export async function commenter(jeton: string, commentaire: string) {
+  const t = await lireTicket(jeton);
+  if (!t || !avisOuvert(t.site) || !t.site.o["avis.commentaire"]) throw new Refus("Les commentaires ne sont pas ouverts.");
+  const r = await sql`update tickets set commentaire = ${commentaire.trim().slice(0, 500) || null}
+    where jeton = ${jeton} and statut = 'termine' and jour = ${JOUR} and avis is not null`;
   if (!r.count) throw new Refus("Il n’est plus possible de donner un avis pour ce ticket.");
 }
 
@@ -231,7 +243,7 @@ export async function guichetsLibres(siteId: number) {
     select g.id, g.nom, u.nom as occupe_par from guichets g
     left join postes p on p.guichet_id = g.id and p.${VIVANT}
     left join utilisateurs u on u.id = p.utilisateur_id
-    where g.site_id = ${siteId} and g.actif order by g.nom`;
+    where g.site_id = ${siteId} and g.actif order by g.rang, g.nom`;
 }
 
 export async function ouvrirPoste(agentId: number, guichetId: number) {
@@ -353,15 +365,13 @@ export const terminer = (agentId: number) =>
     const suite = t.etape + 1 < t.etapes.length;
     await archiver(tx, t.id, suite ? "suite" : "termine");
     if (suite) await versFile(tx, t.id, [...t.etapes], t.etape + 1);
-    else await tx`update tickets set statut = 'termine', fin_a = now() where id = ${t.id}`;
+    else await tx`update tickets set statut = 'termine', fin_a = now(), infos = null where id = ${t.id}`;
     return suite;
   });
 
 export const declarerAbsent = (agentId: number) =>
   avecTicket(agentId, async (tx, t) => {
-    const [{ delai } = { delai: 60 }] = await tx<{ delai: number }[]>`
-      select (o.reglages->'fonctionnement'->>'delaiAbsent')::int as delai
-      from sites s join organisations o on o.id = s.organisation_id where s.id = ${t.site_id}`;
+    const delai = (await siteParId(t.site_id, tx))!.o["absence.delai"];
     if (t.statut !== "appele") throw new Refus("La personne est déjà au guichet.");
     if (t.attendu < delai) throw new Refus(`Laissez-lui encore ${Math.ceil(delai - t.attendu)} secondes pour arriver.`);
     await archiver(tx, t.id, "absent");

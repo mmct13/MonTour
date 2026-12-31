@@ -49,6 +49,19 @@ docker compose logs app   # mot de passe provisoire, si vous n’en avez pas fou
 
 Réglez `DOMAINE` et prévoyez un DNS et un certificat génériques (`*.montour.ci`). Placez l’application derrière un proxy HTTPS qui transmet `X-Forwarded-Proto` et `Host`. N’activez jamais `DEMO=1` sur une base contenant de vraies organisations.
 
+## Tout se règle dans l’interface
+
+Chaque réglage existe à trois niveaux. Le **type d’établissement** donne les valeurs de départ, l’**organisation** les adapte, un **site** peut faire exception. Seuls les écarts sont enregistrés : « Remettre la valeur d’origine » revient au niveau du dessus.
+
+- **Organisation et site, onglet « Réglages »** : textes, vocabulaire, priorités, tickets, borne, papier, écran TV, notifications, guichets, couleurs, statistiques, droits des responsables, sécurité. Un aperçu montre les vraies pages avant d’enregistrer.
+- **Site** : démarches (ordre, icône, prix indicatif, informations demandées, horaires particuliers), services, guichets, équipe, bornes, horaires.
+- **Langues** : chaque organisation traduit ses textes elle-même. Sans traduction, le français s’affiche. L’écran TV reste en français.
+- **Super-administrateur** : modules ouverts à chaque client, types d’établissement, nom, logo et textes de la plateforme, fuseau horaire, durée de conservation des tickets.
+
+Pour ajouter un réglage dans le code, déclarez-le dans `src/lib/catalogue.ts` : le champ, la vérification, les trois niveaux et la remise à l’origine suivent. Utilisez-le ensuite avec `site.o["groupe.cle"]`, ou `v.t("groupe.cle")` pour un texte traduisible.
+
+Restent fixes : la séparation entre clients, la protection des mots de passe, le journal, l’absence de classement des agents, la lisibilité des couleurs et les réglages du serveur (`.env`).
+
 ## Statistiques et avis
 
 Onglet « Statistiques » de chaque organisation et de chaque site : file en direct, attente, heures de pointe, absents, avis, comparaison des sites, export pour Excel.
