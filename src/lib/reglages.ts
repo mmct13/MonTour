@@ -1,50 +1,22 @@
+import type { Brut } from "./catalogue.ts";
 import type { Horaires } from "./domaine/horaires.ts";
 
-export type Priorite = { cle: string; libelle: string; avance: number };
-
-export type Reglages = {
-  vocabulaire: { usager: string; usagers: string; guichet: string };
-  apparence: { couleur: string };
-  priorites: Priorite[];
-  fonctionnement: {
-    /** Secondes d'attente avant que l'agent puisse déclarer un ticket absent. */
-    delaiAbsent: number;
-    /** Minutes pendant lesquelles un absent peut reprendre sa place. 0 : jamais. */
-    delaiRetour: number;
-    /** Accepter des tickets même quand le site est fermé. */
-    horsHoraires: boolean;
-    /** Demander un avis après le passage. Absent des réglages antérieurs : actif. */
-    avis?: boolean;
-  };
-  messages: { accueil: string; ecran: string; annonce: string };
+export type ChampDemande = { libelle: string; requis: boolean };
+export type DemarcheModele = {
+  nom: string; description: string; pieces: string[]; etapes: string[];
+  icone?: string; prix?: string; horaires?: Horaires | null; champs?: ChampDemande[]; borne?: boolean; limite?: number | null;
 };
-
+/** Contenu d'un type d'établissement. `reglages` ne contient que ce qui diffère du catalogue. */
 export type Modele = {
-  reglages: Reglages;
+  reglages: Brut;
   horaires: Horaires;
   services: { nom: string; lettre: string; duree: number }[];
-  demarches: { nom: string; description: string; pieces: string[]; etapes: string[] }[];
+  demarches: DemarcheModele[];
   guichets: string[];
 };
 
 const semaine = (plages: [string, string][], jours = [1, 2, 3, 4, 5]): Horaires =>
   Object.fromEntries(jours.map((j) => [String(j), plages]));
-
-const PRIORITES: Priorite[] = [
-  { cle: "enceinte", libelle: "Femme enceinte ou avec un nourrisson", avance: 45 },
-  { cle: "handicap", libelle: "Personne en situation de handicap", avance: 45 },
-  { cle: "age", libelle: "Personne âgée", avance: 30 },
-];
-
-const ANNONCE = "Ticket {numero}. {guichet}.";
-
-export const REGLAGES_VIERGES: Reglages = {
-  vocabulaire: { usager: "usager", usagers: "usagers", guichet: "guichet" },
-  apparence: { couleur: "#00664A" },
-  priorites: PRIORITES,
-  fonctionnement: { delaiAbsent: 60, delaiRetour: 20, horsHoraires: false },
-  messages: { accueil: "", ecran: "Merci de préparer vos pièces avant votre tour.", annonce: ANNONCE },
-};
 
 /**
  * Types livrés à la première installation. Ils sont copiés en base : ensuite, tout se règle dans l'interface.
@@ -55,7 +27,7 @@ export const TYPES_LIVRES: { nom: string; description: string; modele: Modele }[
     nom: "Mairie",
     description: "État civil, légalisation, certificats. Une étape par démarche.",
     modele: {
-      reglages: REGLAGES_VIERGES,
+      reglages: {},
       horaires: semaine([["07:30", "12:00"], ["13:00", "16:30"]]),
       services: [
         { nom: "État civil", lettre: "A", duree: 8 },
@@ -76,14 +48,9 @@ export const TYPES_LIVRES: { nom: string; description: string; modele: Modele }[
     description: "Consultations avec parcours accueil, caisse, puis box.",
     modele: {
       reglages: {
-        ...REGLAGES_VIERGES,
-        vocabulaire: { usager: "patient", usagers: "patients", guichet: "box ou guichet" },
-        apparence: { couleur: "#0B5C7A" },
-        messages: {
-          accueil: "En cas d’urgence, ne prenez pas de ticket : allez directement aux urgences.",
-          ecran: "En cas d’urgence, signalez-vous immédiatement au personnel.",
-          annonce: ANNONCE,
-        },
+        "mot.usager": "patient", "mot.usagers": "patients", "mot.guichet": "box ou guichet", "apparence.couleur": "#0b5c7a",
+        "accueil.important": "En cas d’urgence, ne prenez pas de ticket : allez directement aux urgences.",
+        "ecran.messages": ["En cas d’urgence, signalez-vous immédiatement au personnel."],
       },
       horaires: semaine([["07:30", "17:00"]], [1, 2, 3, 4, 5, 6]),
       services: [
@@ -104,11 +71,7 @@ export const TYPES_LIVRES: { nom: string; description: string; modele: Modele }[
     nom: "Impôts",
     description: "Déclarations, paiements et attestations.",
     modele: {
-      reglages: {
-        ...REGLAGES_VIERGES,
-        vocabulaire: { usager: "contribuable", usagers: "contribuables", guichet: "bureau" },
-        apparence: { couleur: "#1F3F77" },
-      },
+      reglages: { "mot.usager": "contribuable", "mot.usagers": "contribuables", "mot.guichet": "bureau", "apparence.couleur": "#1f3f77" },
       horaires: semaine([["07:30", "12:30"], ["13:30", "16:30"]]),
       services: [
         { nom: "Accueil et orientation", lettre: "A", duree: 5 },

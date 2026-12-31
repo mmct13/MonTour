@@ -2,12 +2,17 @@ import { installerTypes } from "./admin.ts";
 import { sql } from "./db.ts";
 import { animerDemo, completerHistorique, enDemo, installerDemo } from "./demo.ts";
 import { hacher, motDePasseProvisoire } from "./motdepasse.ts";
+import { purger } from "./plateforme.ts";
 import { migrer } from "./schema.ts";
 
 export async function demarrer() {
   await migrer();
   await installerTypes();
   await premierCompte();
+  await purger();
+  const g = globalThis as unknown as { __purge?: NodeJS.Timeout };
+  clearInterval(g.__purge);
+  g.__purge = setInterval(() => void purger().catch((e) => console.error("[purge]", e)), 3_600_000);
   if (enDemo()) {
     await installerDemo();
     await completerHistorique();

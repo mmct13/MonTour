@@ -200,14 +200,67 @@ const MIGRATIONS: string[] = [
   alter table organisations add column ephemere boolean not null default false;
   alter table types_etablissement add column ephemere boolean not null default false;
   `,
+  // Réglages à trois niveaux : type (base), organisation, site. Seuls les écarts sont enregistrés.
+  `
+  create function pg_temp.aplatir(r jsonb) returns jsonb language sql as $f$
+    select jsonb_strip_nulls(jsonb_build_object(
+      'mot.usager', r#>'{vocabulaire,usager}', 'mot.usagers', r#>'{vocabulaire,usagers}', 'mot.guichet', r#>'{vocabulaire,guichet}',
+      'apparence.couleur', lower(r#>>'{apparence,couleur}'), 'priorites', r->'priorites',
+      'absence.delai', r#>'{fonctionnement,delaiAbsent}', 'absence.retour', r#>'{fonctionnement,delaiRetour}',
+      'ticket.horsHoraires', r#>'{fonctionnement,horsHoraires}', 'avis.actif', r#>'{fonctionnement,avis}',
+      'accueil.important', r#>'{messages,accueil}', 'ecran.annonce', r#>'{messages,annonce}',
+      'ecran.messages', case when coalesce(r#>>'{messages,ecran}', '') = '' then '[]'::jsonb else jsonb_build_array(r#>'{messages,ecran}') end))
+  $f$;
+  update types_etablissement set modele = jsonb_set(modele, '{reglages}', pg_temp.aplatir(modele->'reglages'));
+  alter table organisations add column base jsonb not null default '{}', add column image text, add column image_v text;
+  update organisations o set base = t.modele->'reglages' from types_etablissement t where t.nom = o.type_nom;
+  update organisations o set reglages = coalesce((
+    select jsonb_object_agg(e.key, e.value) from jsonb_each(pg_temp.aplatir(o.reglages)) e where e.value is distinct from o.base->e.key), '{}');
+  alter table sites add column reglages jsonb not null default '{}';
+
+  alter table demarches add column rang int not null default 0, add column icone text not null default '', add column prix text not null default '',
+    add column horaires jsonb, add column champs jsonb not null default '[]', add column borne boolean not null default true;
+  update demarches set rang = id;
+  alter table guichets add column rang int not null default 0;
+  update guichets g set rang = x.n from (select id, row_number() over (partition by site_id order by nom) as n from guichets) x where x.id = g.id;
+
+  create table langues (
+    id serial primary key,
+    organisation_id int not null references organisations on delete cascade,
+    nom text not null,
+    code text not null default '',
+    actif boolean not null default false,
+    textes jsonb not null default '{}',
+    unique (organisation_id, nom)
+  );
+
+  -- Informations demandées à l'usager : effacées à la clôture du ticket.
+  alter table tickets add column infos jsonb, add column langue_id int references langues on delete set null,
+    add column avis_sur smallint, add column avis_texte text, add column commentaire text;
+  alter table tickets drop constraint tickets_avis_check;
+  alter table tickets add constraint tickets_avis_check check (avis between 1 and 5 and avis <= avis_sur) not valid;
+  update tickets set avis_sur = 3, avis_texte = (array['Pas satisfait', 'Moyen', 'Satisfait'])[avis] where avis is not null;
+  alter table tickets validate constraint tickets_avis_check;
+
+  -- Aperçu d'un réglage avant de l'enregistrer.
+  create table brouillons (
+    utilisateur_id int primary key references utilisateurs on delete cascade,
+    cible text not null,
+    valeurs jsonb not null
+  );
+
+  create function fuseau() returns text language sql stable as $f$
+    select coalesce((select valeur->>'fuseau' from parametres where cle = 'plateforme'), 'Africa/Abidjan') $f$;
+  create function jour_local() returns date language sql stable as $f$ select (now() at time zone fuseau())::date $f$;
+  `,
 ];
 
-export async function migrer() {
+export async function migrer(jusqua = MIGRATIONS.length) {
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(424242)`;
     await tx`create table if not exists migrations (numero int primary key, fait_a timestamptz not null default now())`;
     const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int as n from migrations`;
-    for (let i = n; i < MIGRATIONS.length; i++) {
+    for (let i = n; i < jusqua; i++) {
       await tx.unsafe(MIGRATIONS[i]!);
       await tx`insert into migrations (numero) values (${i + 1})`;
     }
