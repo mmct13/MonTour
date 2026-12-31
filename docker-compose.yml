@@ -1,54 +1,35 @@
+# docker compose up -d --build, puis http://localhost:3000
+name: montour
 services:
-  # MySQL Database
   db:
-    image: mysql:8.0
-    container_name: qserve-db
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: qserve
-    ports:
-      - "3306:3306"
+      POSTGRES_USER: montour
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-montour}
+      POSTGRES_DB: montour
     volumes:
-      - mysql_data:/var/lib/mysql
-      - ./backend/database.sql:/docker-entrypoint-initdb.d/init.sql
+      - donnees:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "pg_isready -U montour"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
-  # Backend (Node.js + Express)
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: qserve-backend
+  app:
+    build: .
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "${PORT:-3000}:3000"
     environment:
-      DB_HOST: db
-      DB_USER: root
-      DB_PASSWORD: root
-      DB_NAME: qserve
+      DATABASE_URL: postgres://montour:${POSTGRES_PASSWORD:-montour}@db:5432/montour
+      DEMO: ${DEMO:-1}
+      ADMIN_IDENTIFIANT: ${ADMIN_IDENTIFIANT:-super}
+      ADMIN_MOT_DE_PASSE: ${ADMIN_MOT_DE_PASSE:-}
+      DOMAINE: ${DOMAINE:-localhost}
     depends_on:
       db:
         condition: service_healthy
 
-  # Frontend (Next.js)
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: qserve-frontend
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:3001
-    depends_on:
-      - backend
-
 volumes:
-  mysql_data:
+  donnees:

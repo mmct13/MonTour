@@ -1,0 +1,26 @@
+/** Prévision d'attente : on déroule la file comme le feraient les guichets réellement ouverts. */
+
+export type Poste = { libreDans: number; services: number[] };
+export type EnFile = { cle: string; service: number; duree: number };
+
+/**
+ * `file` est déjà dans l'ordre de passage. Renvoie, pour chaque clé, les minutes d'attente estimées,
+ * ou null si aucun guichet ouvert ne traite le service.
+ */
+export function estimer(postes: Poste[], file: EnFile[]): Map<string, number | null> {
+  const libres = postes.map((p) => ({ ...p }));
+  const resultat = new Map<string, number | null>();
+  for (const t of file) {
+    let choisi: Poste | undefined;
+    for (const p of libres) {
+      if (p.services.includes(t.service) && (!choisi || p.libreDans < choisi.libreDans)) choisi = p;
+    }
+    if (!choisi) {
+      resultat.set(t.cle, null);
+      continue;
+    }
+    resultat.set(t.cle, choisi.libreDans);
+    choisi.libreDans += t.duree;
+  }
+  return resultat;
+}

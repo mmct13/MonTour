@@ -1,0 +1,79 @@
+name: Vérifications
+
+on:
+  push:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# Un nouvel envoi remplace la vérification en cours de la même branche.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  qualite:
+    name: Style et types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npx next typegen
+      - run: npm run types
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: montour
+          POSTGRES_PASSWORD: montour
+          POSTGRES_DB: montour
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U montour"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://montour:montour@127.0.0.1:5432/montour
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  docker:
+    name: Installation Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Construire et démarrer
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Ouvrir la santé, l'accueil et la connexion
+        run: |
+          for page in /api/sante / /connexion; do
+            curl --fail --silent --show-error --output /dev/null --write-out "$page %{http_code}\n" "http://localhost:3000$page"
+          done
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --no-color
