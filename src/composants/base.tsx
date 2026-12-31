@@ -22,7 +22,12 @@ export async function Logo({ clair = false }: { clair?: boolean }) {
   );
 }
 
-const POLICES: Record<string, string> = { noto: '"Noto Sans Variable", sans-serif', systeme: "system-ui, sans-serif" };
+/** Écritures à la place du couple Sansation et Kumbh Sans, réglé dans globals.css. */
+const POLICES: Record<string, string> = {
+  kumbh: 'var(--police-kumbh), "Noto Sans Variable", sans-serif',
+  sansation: 'var(--police-sansation), "Noto Sans Variable", sans-serif',
+  atkinson: '"Atkinson Hyperlegible Next Variable", "Noto Sans Variable", sans-serif', noto: '"Noto Sans Variable", sans-serif', systeme: "system-ui, sans-serif",
+};
 
 /** Applique les couleurs et le style choisis par l'administration à tout ce qu'il contient. */
 export function Habillage({ o, children, className, langue }: { o: Options; children: ReactNode; className?: string; langue?: string }) {

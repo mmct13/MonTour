@@ -41,6 +41,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ org:
   }
   return new Response(csv, { headers: {
     "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "private, no-store",
-    "Content-Disposition": `attachment; filename="mon-tour_${o.slug}_${d.de}_${d.a}.csv"`,
+    "Content-Disposition": `attachment; filename="montour_${o.slug}_${d.de}_${d.a}.csv"`,
   } });
 }

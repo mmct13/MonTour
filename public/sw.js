@@ -1,6 +1,6 @@
 self.addEventListener("push", (e) => {
   const d = e.data ? e.data.json() : {};
-  e.waitUntil(self.registration.showNotification(d.titre || "Mon Tour", {
+  e.waitUntil(self.registration.showNotification(d.titre || "MonTour", {
     body: d.texte, tag: d.lien, renotify: true, requireInteraction: !!d.appel, icon: "/icone-192.png",
     vibrate: d.appel ? [400, 150, 400, 150, 800] : [200], data: { lien: d.lien }, lang: "fr",
   }));

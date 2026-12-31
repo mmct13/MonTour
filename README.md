@@ -1,4 +1,4 @@
-# Mon Tour
+# MonTour
 
 **Les files d’attente sans la file.** L’usager voit l’attente avant de partir, prend son ticket sur son téléphone et vient quand son numéro approche. Conçu pour les administrations ivoiriennes, réglable sans toucher au code.
 
@@ -16,6 +16,7 @@ Pour voir un appel se propager, ouvrez côte à côte un ticket, la console agen
 
 | Adresse | Pour qui | Ce qu’on y fait |
 |---|---|---|
+| `/` | Tout le monde | Présentation du projet, démonstration et contacts (réglables dans « Plateforme ») |
 | `client.montour.ci` | Usagers | Voir l’attente, les pièces à apporter, prendre un ticket |
 | `/ticket/…` | Usagers | Suivre son tour en direct, être alerté à l’appel |
 | `/rendez-vous/…` | Usagers | Retrouver son rendez-vous, le déplacer, l’annuler, confirmer son arrivée |

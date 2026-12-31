@@ -10,7 +10,7 @@ export function remplir(modele: string, vars: Vars = {}) {
 }
 
 /** Ce que l'usager lit et entend, dans sa langue. */
-export function creerVoix(o: Options, traductions: Traductions = {}, produit = "Mon Tour") {
+export function creerVoix(o: Options, traductions: Traductions = {}, produit = "MonTour") {
   const commun = { produit, usager: o["mot.usager"], usagers: o["mot.usagers"], guichet: o["mot.guichet"] };
   /** Un texte du catalogue. Une traduction absente laisse le texte d'origine. */
   const t = (cle: CleTexte, vars?: Vars) => remplir(traductions[cle] || o[cle], { ...commun, ...vars });
