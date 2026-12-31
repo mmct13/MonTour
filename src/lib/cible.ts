@@ -52,7 +52,7 @@ export async function ouvrirCible(u: Utilisateur, cible: Cible): Promise<Context
 }
 
 const MODULE: Partial<Record<string, Cle>> = {
-  borne: "module.borne", impression: "module.impression", notif: "module.notifications", avis: "module.avis", stats: "module.statistiques",
+  borne: "module.borne", impression: "module.impression", notif: "module.notifications", avis: "module.avis", stats: "module.statistiques", rdv: "module.rendezvous",
 };
 
 /** Réglages visibles et modifiables par cette personne, à ce niveau. */

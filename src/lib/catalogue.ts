@@ -43,6 +43,7 @@ export const GROUPES: { cle: string; nom: string; aide: string; vues?: string[] 
   { cle: "modules", nom: "Modules", aide: "Ce qui est ouvert à ce client. Un module coupé disparaît de ses pages et de ses réglages." },
   { cle: "general", nom: "Vocabulaire et priorités", aide: "Les mots de votre établissement, et qui passe plus tôt." },
   { cle: "tickets", nom: "Tickets et absences", aide: "Les règles de distribution des tickets.", vues: ["ticket"] },
+  { cle: "rdv", nom: "Rendez-vous", aide: "Les créneaux, les délais, les rappels et les textes.", vues: ["creneaux", "rendezvous", "papierrdv"] },
   { cle: "telephone", nom: "Textes du téléphone", aide: "Toutes les phrases lues par les personnes sur leur téléphone.", vues: ["accueil", "demarche", "ticket", "appel"] },
   { cle: "avis", nom: "Avis après la visite", aide: "La question posée quand la visite est terminée.", vues: ["avis"] },
   { cle: "borne", nom: "Borne d’accueil", aide: "L’écran tactile à l’entrée.", vues: ["borne"] },
@@ -60,6 +61,7 @@ export const GROUPES: { cle: string; nom: string; aide: string; vues?: string[] 
 const mod = groupe("modules", { org: true, reserve: true });
 const gen = groupe("general");
 const tic = groupe("tickets");
+const rdv = groupe("rdv");
 const tel = groupe("telephone");
 const avi = groupe("avis");
 const bor = groupe("borne");
@@ -76,6 +78,7 @@ const sec = groupe("securite", { org: true });
 const VITESSES: [string, string][] = [["0.75", "Lente"], ["0.88", "Normale"], ["1.05", "Rapide"]];
 const A = { section: "Page d’accueil" }, D = { section: "Avant de prendre le ticket" }, T = { section: "Le ticket" }, O = { section: "Attente et horaires" };
 const TX = { section: "Textes" };
+const RC = { section: "Créneaux" }, RA = { section: "Arrivée sur place" }, RR = { section: "Rappels" }, RT = { section: "Textes du choix" }, RV = { section: "Textes du rendez-vous" };
 
 const DEFINITIONS = {
   "module.borne": mod.oui("Borne d’accueil", true),
@@ -84,6 +87,7 @@ const DEFINITIONS = {
   "module.avis": mod.oui("Avis après la visite", true),
   "module.statistiques": mod.oui("Statistiques et export", true),
   "module.langues": mod.oui("Plusieurs langues", true),
+  "module.rendezvous": mod.oui("Rendez-vous", false, { aide: "Chaque site choisit ensuite ses démarches, ses heures et ses places." }),
 
   "mot.usager": gen.texte("Une personne", "usager", { section: "Vocabulaire", max: 30, requis: true }),
   "mot.usagers": gen.texte("Plusieurs personnes", "usagers", { section: "Vocabulaire", max: 30, requis: true }),
@@ -107,6 +111,60 @@ const DEFINITIONS = {
   "absence.delai": tic.nombre("Délai avant de pouvoir déclarer une absence", 60, 0, 600, { section: "Absences", unite: "secondes" }),
   "absence.retour": tic.nombre("Temps pour reprendre sa place", 20, 0, 240, { section: "Absences", unite: "minutes", aide: "0 : jamais." }),
   "absence.retours": tic.nombre("Nombre de retours possibles", 1, 0, 5, { section: "Absences" }),
+
+  "rdv.duree": rdv.nombre("Durée d’un créneau", 30, 5, 240, { ...RC, unite: "minutes" }),
+  "rdv.part": rdv.nombre("Part des places ouverte aux rendez-vous", 50, 5, 100, { ...RC, unite: "%", aide: "Le reste est gardé pour les personnes sans rendez-vous. Un nombre fixe peut être donné dans chaque service." }),
+  "rdv.avant": rdv.nombre("Réserver au plus tard", 2, 0, 336, { ...RC, unite: "heures avant" }),
+  "rdv.horizon": rdv.nombre("Réserver au plus tôt", 30, 1, 180, { ...RC, unite: "jours avant" }),
+  "rdv.annuler": rdv.nombre("Déplacer ou annuler au plus tard", 2, 0, 336, { ...RC, unite: "heures avant" }),
+  "rdv.parAppareil": rdv.nombre("Rendez-vous à venir par téléphone", 2, 1, 20, RC),
+  "rdv.tot": rdv.nombre("Confirmer son arrivée au plus tôt", 60, 0, 720, { ...RA, unite: "minutes avant" }),
+  "rdv.retard": rdv.nombre("Retard accepté", 15, 0, 240, { ...RA, unite: "minutes", aide: "Au-delà, la personne reçoit un ticket normal." }),
+  "rdv.rappel": rdv.nombre("Premier rappel", 24, 0, 168, { ...RR, unite: "heures avant", aide: "0 : pas de rappel. Seulement pour les personnes qui l’acceptent sur leur téléphone." }),
+  "rdv.rappel2": rdv.nombre("Second rappel", 2, 0, 48, { ...RR, unite: "heures avant", aide: "0 : pas de second rappel." }),
+  "rdv.rappelTitre": rdv.texte("Titre du rappel", "Rendez-vous {jour} à {heure}", { ...RR, vars: ["jour", "heure"], requis: true }),
+  "rdv.rappelTexte": rdv.texte("Texte du rappel", "{demarche}. Pensez à vos pièces.", { ...RR, max: 200, requis: true, aide: "{demarche} est remplacé par le nom de la démarche." }),
+  "rdv.prevenir": rdv.texte("Bouton du rappel", "Me rappeler ce rendez-vous", { ...RR, requis: true }),
+  "rdv.sousPrevenir": rdv.texte("Sous le bouton du rappel", "Votre téléphone vous préviendra avant l’heure.", { ...RR, max: 200, avance: true }),
+  "rdv.prevenu": rdv.texte("Une fois le rappel activé", "Votre téléphone vous rappellera ce rendez-vous.", { ...RR, max: 200, avance: true }),
+  "rdv.rappelRefus": rdv.texte("Si le téléphone bloque", "Les notifications sont bloquées sur ce téléphone. Ajoutez le rendez-vous à votre agenda.", { ...RR, max: 200, avance: true }),
+
+  "rdv.maintenant": rdv.texte("Choix sans rendez-vous", "Venir maintenant", { ...RT, requis: true }),
+  "rdv.prendre": rdv.texte("Choix du rendez-vous", "Prendre rendez-vous", { ...RT, requis: true }),
+  "rdv.choisirJour": rdv.texte("Titre des jours", "Choisissez un jour", { ...RT, requis: true }),
+  "rdv.choisirHeure": rdv.texte("Titre des heures", "Choisissez une heure", { ...RT, requis: true }),
+  "rdv.plusdejours": rdv.texte("Voir la suite", "Voir plus de jours", { ...RT, requis: true, avance: true }),
+  "rdv.aucun": rdv.texte("Aucun créneau", "Aucun créneau n’est libre pour le moment.", { ...RT, max: 200, requis: true }),
+  "rdv.confirmer": rdv.texte("Bouton de confirmation", "Confirmer ce rendez-vous", { ...RT, requis: true }),
+  "rdv.pris": rdv.texte("Créneau déjà pris", "Ce créneau n’est plus libre. Choisissez-en un autre.", { ...RT, max: 200, requis: true, avance: true }),
+  "rdv.trop": rdv.texte("Trop de rendez-vous", "Vous avez déjà {n} rendez-vous à venir. Annulez-en un pour en prendre un autre.", { ...RT, max: 200, vars: ["n"], requis: true, avance: true }),
+  "rdv.date": rdv.texte("Écriture de la date", "{jour} {n} {mois}", { ...RT, vars: ["jour", "n", "mois"], requis: true, avance: true }),
+  "rdv.heure": rdv.texte("Écriture de l’heure", "{heure}", { ...RT, vars: ["heure"], requis: true, avance: true }),
+  "rdv.mois": rdv.texte("Les mois, séparés par des virgules", "janvier, février, mars, avril, mai, juin, juillet, août, septembre, octobre, novembre, décembre", { ...RT, max: 200, requis: true, avance: true }),
+
+  "rdv.deja": rdv.texte("Lien sur la page d’accueil", "J’ai déjà un rendez-vous", { ...RV, requis: true }),
+  "rdv.saisir": rdv.texte("Demande du code", "Entrez votre code de rendez-vous", { ...RV, requis: true }),
+  "rdv.ouvrir": rdv.texte("Bouton après le code", "Continuer", { ...RV, requis: true, avance: true }),
+  "rdv.siens": rdv.texte("Rendez-vous retrouvés sur ce téléphone", "Pris avec ce téléphone", { ...RV, avance: true }),
+  "rdv.inconnu": rdv.texte("Code inconnu", "Aucun rendez-vous ne correspond à ce code.", { ...RV, max: 200, requis: true }),
+  "rdv.titre": rdv.texte("Au-dessus de la date", "Votre rendez-vous", { ...RV, requis: true }),
+  "rdv.code": rdv.texte("Au-dessus du code", "Votre code", { ...RV, requis: true }),
+  "rdv.garder": rdv.texte("Sous le code", "Notez-le ou faites une capture d’écran pour ne pas le perdre.", { ...RV, max: 200 }),
+  "rdv.agenda": rdv.texte("Bouton de l’agenda", "Ajouter à mon agenda", { ...RV, requis: true }),
+  "rdv.deplacer": rdv.texte("Bouton pour déplacer", "Changer de jour ou d’heure", { ...RV, requis: true }),
+  "rdv.annulerBouton": rdv.texte("Bouton pour annuler", "Annuler ce rendez-vous", { ...RV, requis: true }),
+  "rdv.sur": rdv.texte("Confirmation d’annulation", "Annuler ce rendez-vous ? Le créneau sera donné à quelqu’un d’autre.", { ...RV, max: 200, requis: true, avance: true }),
+  "rdv.fige": rdv.texte("Trop tard pour changer", "Ce rendez-vous ne peut plus être déplacé ni annulé.", { ...RV, max: 200, requis: true, avance: true }),
+  "rdv.annule": rdv.texte("Rendez-vous annulé", "Rendez-vous annulé", { ...RV, requis: true, avance: true }),
+  "rdv.passe": rdv.texte("Rendez-vous passé", "Ce rendez-vous est passé", { ...RV, requis: true, avance: true }),
+  "rdv.ferme": rdv.texte("Fermeture imprévue", "L’établissement sera fermé ce jour-là. Choisissez un autre créneau.", { ...RV, max: 200, requis: true, avance: true }),
+  "rdv.nouveau": rdv.texte("Bouton de fin", "Revenir à l’accueil", { ...RV, requis: true, avance: true }),
+  "rdv.surplace": rdv.texte("Avant le jour venu", "Sur place, confirmez votre arrivée avec ce code. Vous recevrez votre ticket.", { ...RV, max: 200 }),
+  "rdv.arrive": rdv.texte("Bouton d’arrivée", "Je suis arrivé", { ...RV, requis: true }),
+  "rdv.tropTot": rdv.texte("Arrivée trop tôt", "Vous pourrez confirmer votre arrivée à partir de {heure}.", { ...RV, max: 200, vars: ["heure"], requis: true }),
+  "rdv.autrejour": rdv.texte("Arrivée un autre jour", "Votre rendez-vous est {jour} à {heure}.", { ...RV, max: 200, vars: ["jour", "heure"], requis: true, avance: true }),
+  "rdv.tard": rdv.texte("Arrivée en retard", "Votre heure est passée : vous recevrez un ticket normal.", { ...RV, max: 200, avance: true }),
+  "rdv.mention": rdv.texte("Sur le ticket", "Rendez-vous de {heure}", { ...RV, vars: ["heure"], requis: true }),
 
   "accueil.important": tel.texte("Message important", "", { ...A, max: 240, long: true, aide: "Affiché en haut de la page et sur la borne. Vide : rien ne s’affiche." }),
   "accueil.question": tel.texte("Question d’accueil", "Que venez-vous faire ?", { ...A, requis: true }),
@@ -190,6 +248,9 @@ const DEFINITIONS = {
   "borne.dit": bor.texte("Phrase dite avec le ticket", "Votre numéro est {numero}.", { ...TX, vars: ["numero"] }),
   "borne.merci": bor.texte("Bouton de fin", "J’ai mon ticket", { ...TX, requis: true }),
   "borne.retour": bor.texte("Bouton de retour", "Retour", { ...TX, requis: true, avance: true }),
+  "borne.rdv": bor.texte("Bouton des rendez-vous", "J’ai un rendez-vous", { ...TX, requis: true }),
+  "borne.valider": bor.texte("Bouton après le code", "Valider", { ...TX, requis: true, avance: true }),
+  "borne.effacer": bor.texte("Touche pour corriger", "Effacer", { ...TX, requis: true, avance: true }),
   "borne.instant": bor.texte("Pendant la préparation", "Un instant…", { ...TX, avance: true }),
   "borne.erreur": bor.texte("En cas d’échec", "Ticket non délivré", { ...TX, avance: true }),
   "borne.recommencer": bor.texte("Bouton après un échec", "Recommencer", { ...TX, requis: true, avance: true }),
@@ -239,6 +300,7 @@ const DEFINITIONS = {
   "agent.pause": gui.oui("Faire une pause", true, { section: "Les agents peuvent" }),
   "agent.transfert": gui.oui("Transférer vers un autre service", true, { section: "Les agents peuvent" }),
   "agent.ticket": gui.oui("Donner un ticket à quelqu’un", true, { section: "Les agents peuvent" }),
+  "agent.rdv": gui.oui("Prendre un rendez-vous pour quelqu’un", true, { section: "Les agents peuvent" }),
   "agent.file": gui.nombre("Tickets montrés dans la file de l’agent", 8, 0, 30, { avance: true }),
 
   "horaire.dernier": { ...hor.nombre("Arrêter les tickets avant la fermeture", 0, 0, 240, { unite: "minutes", aide: "0 : jusqu’à la fermeture." }), org: undefined },
@@ -254,6 +316,7 @@ const DEFINITIONS = {
   "stats.heures": sta.oui("Heures de pointe", true, { section: "Blocs affichés" }),
   "stats.evolution": sta.oui("Évolution dans le temps", true, { section: "Blocs affichés" }),
   "stats.avis": sta.oui("Avis", true, { section: "Blocs affichés" }),
+  "stats.rdv": sta.oui("Rendez-vous", true, { section: "Blocs affichés", aide: "Seulement si le module est ouvert." }),
   "stats.details": sta.oui("Tableaux par site, service et guichet", true, { section: "Blocs affichés" }),
 
   "droits.demarches": dro.oui("Démarches", true),

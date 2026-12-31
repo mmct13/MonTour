@@ -253,6 +253,60 @@ const MIGRATIONS: string[] = [
     select coalesce((select valeur->>'fuseau' from parametres where cle = 'plateforme'), 'Africa/Abidjan') $f$;
   create function jour_local() returns date language sql stable as $f$ select (now() at time zone fuseau())::date $f$;
   `,
+  // Rendez-vous. Ni nom ni téléphone : un code court suffit.
+  `
+  alter table demarches add column rdv boolean not null default true;
+  -- Personnes sur rendez-vous par créneau. Vide : calculé d'après les agents et la durée du service.
+  alter table services add column rdv_places int check (rdv_places between 0 and 500);
+  -- Jours et heures ouverts aux rendez-vous. Vide : les horaires du site.
+  alter table sites add column rdv_horaires jsonb;
+  -- Heure du rendez-vous, si la personne est arrivée à temps.
+  alter table tickets add column rdv_a timestamptz;
+
+  create table rendezvous (
+    id bigserial primary key,
+    jeton uuid not null unique default gen_random_uuid(),
+    site_id int not null references sites on delete cascade,
+    demarche_id int not null references demarches on delete cascade,
+    code text not null,
+    jour date not null,
+    heure text not null,
+    prevu_a timestamptz not null,
+    statut text not null default 'pris' check (statut in ('pris', 'arrive', 'annule')),
+    tard boolean not null default false,
+    canal text not null default 'mobile' check (canal in ('mobile', 'accueil')),
+    priorite text,
+    appareil text,
+    langue_id int references langues on delete set null,
+    ticket_id bigint references tickets on delete set null,
+    rappel1 boolean not null default false,
+    rappel2 boolean not null default false,
+    cree_a timestamptz not null default now()
+  );
+  create index rendezvous_site on rendezvous (site_id, jour);
+  create index rendezvous_ticket on rendezvous (ticket_id);
+  create index rendezvous_appareil on rendezvous (appareil) where statut = 'pris';
+  create index rendezvous_prevus on rendezvous (prevu_a) where statut = 'pris';
+
+  create table abonnements_rdv (
+    rendezvous_id bigint not null references rendezvous on delete cascade,
+    endpoint text not null,
+    p256dh text not null,
+    auth text not null,
+    primary key (rendezvous_id, endpoint)
+  );
+
+  -- Place dans la file. Une priorité avance l'heure d'arrivée. Un rendez-vous arrivé attend son heure,
+  -- puis passe juste devant la première personne du site venue sans rendez-vous ni priorité.
+  create function ordre_file(t tickets) returns timestamptz language sql stable as $f$
+    select case
+      when t.rdv_a is null then t.entre_a - make_interval(mins => t.avance_min)
+      when t.rdv_a > now() then t.rdv_a - make_interval(mins => t.avance_min)
+      else least(t.rdv_a - make_interval(mins => t.avance_min), (
+        select min(x.entre_a) - interval '1 second' from tickets x
+        where x.site_id = t.site_id and x.jour = t.jour and x.statut = 'attente' and x.rdv_a is null and x.avance_min = 0))
+    end $f$;
+  `,
 ];
 
 export async function migrer(jusqua = MIGRATIONS.length) {
