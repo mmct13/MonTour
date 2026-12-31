@@ -6,10 +6,14 @@ import { Habillage } from "@/composants/base.tsx";
 import { Direct } from "@/composants/direct.tsx";
 import { Envoyer, Formulaire } from "@/composants/formulaire.tsx";
 import { BoutonAbsent, Chrono } from "@/composants/temps.tsx";
+import { RendezVousDuJour } from "@/composants/rendezvous-agent.tsx";
 import { TicketAccueil } from "@/composants/ticket-accueil.tsx";
 import { sql } from "@/lib/db.ts";
+import { direCode } from "@/lib/domaine/creneaux.ts";
+import { direHeure, heureLocale } from "@/lib/domaine/horaires.ts";
 import { pluriel } from "@/lib/domaine/texte.ts";
 import { demarchesOuvertes, guichetsLibres, posteDe, prochains, siteParId, ticketDe } from "@/lib/file.ts";
+import { rdvDuJour } from "@/lib/rendezvous.ts";
 import { exiger } from "@/lib/session.ts";
 
 export const metadata: Metadata = { title: "Guichet" };
@@ -53,12 +57,12 @@ export default async function Guichet() {
 async function Console({ agent, poste, site }: {
   agent: number; poste: { guichet: string; en_pause: boolean }; site: NonNullable<Awaited<ReturnType<typeof siteParId>>>;
 }) {
-  const [t, file, services, demarches] = await Promise.all([
+  const [t, file, services, demarches, rdvs] = await Promise.all([
     ticketDe(agent), prochains(agent),
     sql<{ id: number; nom: string; a_moi: boolean }[]>`
       select s.id, s.nom, exists(select 1 from agent_services a where a.service_id = s.id and a.utilisateur_id = ${agent}) as a_moi
       from services s where s.site_id = ${site.id} and s.actif order by s.lettre`,
-    demarchesOuvertes(site.id),
+    demarchesOuvertes(site.id), site.o["module.rendezvous"] ? rdvDuJour(site) : null,
   ]);
   const miens = services.filter((x) => x.a_moi);
   const { o } = site;
@@ -88,6 +92,7 @@ async function Console({ agent, poste, site }: {
                 {t.service}{t.etapes.length > 1 && `, étape ${t.etape + 1} sur ${t.etapes.length}`} · depuis{" "}
                 <Chrono key={t.statut} depuis={secondesDepuis(t.statut === "appele" ? t.appele_a : t.debut_a)} />
               </p>
+              {t.rdv_a && <p className="mt-4 rounded-lg bg-fond px-4 py-3 font-bold">Rendez-vous de {direHeure(heureLocale(t.rdv_a))}</p>}
               {t.priorite && <p className="mt-4 rounded-lg bg-fond px-4 py-3 font-bold">Prioritaire : {t.priorite}. À vérifier avec la personne.</p>}
               {!!t.infos?.length && <dl className="mt-4 rounded-lg bg-fond px-4 py-3">{t.infos.map((x) => <div key={x.libelle}><dt className="inline text-gris">{x.libelle} : </dt><dd className="inline font-bold">{x.valeur}</dd></div>)}</dl>}
               {t.statut === "en_cours" && t.pieces.length > 0 && (
@@ -138,13 +143,14 @@ async function Console({ agent, poste, site }: {
             <li key={x.id} className="flex items-center gap-4 px-5 py-3">
               <span className="numero w-20 shrink-0 text-2xl">{x.numero}</span>
               <span className="min-w-0 flex-1 text-base leading-snug"><span className="block truncate">{x.demarche}</span>
-                <span className="text-gris">{x.service}{x.priorite && <strong className="text-encre">, prioritaire</strong>}</span></span>
+                <span className="text-gris">{x.service}{x.rdv_a && <strong className="text-encre">, rendez-vous de {direHeure(heureLocale(x.rdv_a))}</strong>}{x.priorite && <strong className="text-encre">, prioritaire</strong>}</span></span>
               <span className="shrink-0 text-base text-gris">{x.depuis} min</span>
             </li>
           ))}
           {!file.length && <li className="px-5 py-6 text-gris">Les nouveaux tickets apparaîtront ici.</li>}
         </ol>
         {o["agent.ticket"] && <TicketAccueil demarches={demarches.map(({ id, nom }) => ({ id, nom }))} priorites={o.priorites} imprimer={o["module.impression"]} />}
+        {rdvs && <RendezVousDuJour lignes={rdvs.map((x) => ({ ...x, heure: direHeure(x.heure), code: direCode(x.code) }))} imprimer={o["module.impression"]} reserver={o["agent.rdv"]} />}
         <Link href={`/ecran/${site.org_slug}/${site.slug}`} target="_blank" className="mt-4 inline-flex min-h-11 items-center text-base underline underline-offset-4">Ouvrir l’écran de la salle d’attente</Link>
       </section>
     </div>
