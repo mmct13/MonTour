@@ -24,18 +24,3 @@ export function estimer(postes: Poste[], file: EnFile[]): Map<string, number | n
   }
   return resultat;
 }
-
-/** Une fourchette honnête plutôt qu'une fausse précision. */
-export function direAttente(minutes: number | null): string {
-  if (minutes === null) return "Aucun guichet ouvert";
-  if (minutes < 3) return "Moins de 5 min";
-  if (minutes < 60) {
-    const bas = Math.max(5, Math.floor((minutes * 0.85) / 5) * 5);
-    const haut = Math.max(bas + 5, Math.ceil((minutes * 1.2) / 5) * 5);
-    return `${bas} à ${haut} min`;
-  }
-  const quarts = Math.round(minutes / 15);
-  const h = Math.floor(quarts / 4);
-  const m = (quarts % 4) * 15;
-  return `Environ ${h} h${m ? ` ${m}` : ""}`;
-}

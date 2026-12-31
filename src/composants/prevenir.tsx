@@ -8,8 +8,10 @@ type Etat = "inconnu" | "possible" | "iphone" | "impossible" | "refuse" | "atten
 const octets = (cle: string) =>
   Uint8Array.from(atob(cle.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(cle.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
 
+type Textes = Record<"bouton" | "sous" | "actif" | "refus" | "erreur" | "iphone", string>;
+
 /** Propose d'être prévenu même quand le téléphone est verrouillé. */
-export function Prevenir({ jeton, cle }: { jeton: string; cle: string }) {
+export function Prevenir({ jeton, cle, textes: t }: { jeton: string; cle: string; textes: Textes }) {
   const [etat, setEtat] = useState<Etat>("inconnu");
 
   const activer = async () => {
@@ -41,19 +43,19 @@ export function Prevenir({ jeton, cle }: { jeton: string; cle: string }) {
   }, [jeton]);
 
   if (etat === "inconnu" || etat === "impossible") return null;
-  if (etat === "actif") return <p role="status" className="carte px-5 py-4 font-bold">✓ Vous serez prévenu, même téléphone verrouillé.</p>;
-  if (etat === "refuse") return <p className="carte px-5 py-4">Les notifications sont bloquées sur ce téléphone. Gardez cette page ouverte pour être appelé.</p>;
+  if (etat === "actif") return <p role="status" className="carte px-5 py-4 font-bold">✓ {t.actif}</p>;
+  if (etat === "refuse") return <p className="carte px-5 py-4">{t.refus}</p>;
   if (etat === "iphone") return (
     <div className="carte px-5 py-4">
-      <p className="font-bold">Être prévenu téléphone verrouillé</p>
-      <p>Sur iPhone : touchez Partager, puis « Sur l’écran d’accueil », et ouvrez Mon Tour depuis la nouvelle icône.</p>
+      <p className="font-bold">{t.bouton}</p>
+      <p>{t.iphone}</p>
     </div>
   );
   return (
     <div>
-      <button className="btn btn-grand" onClick={activer} disabled={etat === "attente"}>Me prévenir quand c’est mon tour</button>
+      <button className="btn btn-grand" onClick={activer} disabled={etat === "attente"}>{t.bouton}</button>
       <p role="status" className="mt-2 text-center text-gris">
-        {etat === "erreur" ? "L’activation n’a pas marché. Réessayez, ou gardez cette page ouverte." : "Même si votre téléphone est verrouillé."}
+        {etat === "erreur" ? t.erreur : t.sous}
       </p>
     </div>
   );

@@ -79,8 +79,9 @@ export async function inventerHistorique(siteId: number, jours = 180) {
   }
   await sql`
     with nouveaux as (
-      insert into tickets (site_id, demarche_id, jour, numero, etapes, etape, service_id, statut, canal, cree_a, entre_a, fin_a, avis)
-      select ${siteId}, x.demarche_id, x.jour, x.numero, x.etapes, x.etape, x.service_id, x.statut, x.canal, x.cree_a, x.cree_a, x.fin_a, x.avis
+      insert into tickets (site_id, demarche_id, jour, numero, etapes, etape, service_id, statut, canal, cree_a, entre_a, fin_a, avis, avis_sur, avis_texte)
+      select ${siteId}, x.demarche_id, x.jour, x.numero, x.etapes, x.etape, x.service_id, x.statut, x.canal, x.cree_a, x.cree_a, x.fin_a, x.avis,
+        case when x.avis is not null then 3 end, (array['Pas satisfait', 'Moyen', 'Satisfait'])[x.avis]
       from jsonb_to_recordset(${json(tickets)}) as x(demarche_id int, jour date, numero text, etapes int[], etape int, service_id int,
         statut text, canal text, cree_a timestamptz, fin_a timestamptz, avis smallint)
       on conflict do nothing returning id, jour, numero

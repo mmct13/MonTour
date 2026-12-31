@@ -1,13 +1,13 @@
 import { pluriel } from "./texte.ts";
 
-export const PERIODES = [
-  { cle: "jour", libelle: "Aujourd’hui", jours: 0 },
-  { cle: "7", libelle: "7 jours", jours: 7 },
-  { cle: "30", libelle: "30 jours", jours: 30 },
-  { cle: "90", libelle: "90 jours", jours: 90 },
-] as const;
-export type Periode = (typeof PERIODES)[number];
-export const lirePeriode = (v: unknown): Periode => PERIODES.find((p) => p.cle === v) ?? PERIODES[1];
+export type Periode = { cle: string; libelle: string; jours: number };
+export const periodes = (jours: number[]): Periode[] =>
+  [{ cle: "jour", libelle: "Aujourd’hui", jours: 0 }, ...jours.map((n) => ({ cle: String(n), libelle: n === 1 ? "Hier" : `${n} jours`, jours: n }))];
+/** À défaut, la première période en jours. */
+export const lirePeriode = (v: unknown, jours = [7, 30, 90]): Periode => {
+  const l = periodes(jours);
+  return l.find((p) => p.cle === v) ?? l[1]!;
+};
 
 const decaler = (jour: string, n: number) => new Date(Date.parse(jour) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -39,7 +39,7 @@ export const pourcent = (part: number, total: number) => (total ? `${Math.round(
 export function direEcart(valeur: number | null, avant: number | null, jours: number, unite: "%" | "min") {
   if (valeur === null || !avant) return null;
   const e = Math.round(unite === "%" ? (valeur / avant - 1) * 100 : valeur - avant);
-  const suite = `les ${jours} jours précédents`;
+  const suite = jours === 1 ? "la veille" : `les ${jours} jours précédents`;
   return e === 0 ? `Comme ${suite}` : `${Math.abs(e)} ${unite} de ${e > 0 ? "plus" : "moins"} que ${suite}`;
 }
 

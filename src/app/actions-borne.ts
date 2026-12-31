@@ -29,13 +29,13 @@ export async function activer(_: Retour, f: FormData): Promise<Retour> {
 
 export type TicketBorne = { jeton: string; numero: string } | { erreur: string };
 
-export async function prendreALaBorne(demarche: number, priorite: string | null): Promise<TicketBorne> {
+export async function prendreALaBorne(demarche: number, priorite: string | null, langue: number | null): Promise<TicketBorne> {
   const b = await borneDuJeton((await cookies()).get(COOKIE)?.value);
   if (!b) return { erreur: "Cette borne n’est plus activée. Adressez-vous à l’accueil." };
   const [d] = Number.isSafeInteger(demarche) ? await sql`select 1 from demarches where id = ${demarche} and site_id = ${b.site_id}` : [];
   if (!d) return { erreur: "Cette démarche n’est plus proposée." };
   try {
-    const jeton = await prendreTicket(demarche, typeof priorite === "string" ? priorite : null, null, "borne");
+    const jeton = await prendreTicket(demarche, { priorite: typeof priorite === "string" ? priorite : null, canal: "borne", langue: Number.isSafeInteger(langue) ? langue : null });
     return { jeton, numero: (await lireTicket(jeton))!.numero };
   } catch (e) {
     if (e instanceof Refus) return { erreur: e.message };
