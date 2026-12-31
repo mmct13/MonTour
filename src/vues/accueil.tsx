@@ -3,6 +3,7 @@ import { EnTeteLieu, Habillage, PiedPublic } from "@/composants/base.tsx";
 import { ChoixLangue, type LangueProposee } from "@/composants/choix-langue.tsx";
 import { Icone } from "@/composants/icone.tsx";
 import { disponibilite, type Demarche, type EtatFile, type Site } from "@/lib/file.ts";
+import { reservable } from "@/lib/rendezvous.ts";
 import type { Voix } from "@/lib/voix.ts";
 
 export type Langues = { langues: LangueProposee[]; langue: LangueProposee | null };
@@ -37,6 +38,7 @@ export function VueAccueil({ s, v, demarches, etat, plusieurs, langues, langue }
           {!demarches.length && <li className="px-5 py-8 text-gris">{v.t("accueil.vide")}</li>}
         </ul>
         <p className="mt-4 text-gris">{v.t("accueil.attente")}</p>
+        {demarches.some((d) => reservable(s, d)) && <Link href={`${lieu}/rendez-vous`} className="btn btn-clair btn-grand mt-6">{v.t("rdv.deja")}</Link>}
       </main>
       <PiedPublic v={v} prive={!demarches.some((d) => d.champs.length)} />
     </Habillage>
