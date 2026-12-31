@@ -1,9 +1,10 @@
 import { creerOrganisation, creerSite, json } from "./admin.ts";
 import { sql } from "./db.ts";
-import { appelerSuivant, commencer, ouvrirPoste, prendreTicket, ticketDe, terminer } from "./file.ts";
+import { appelerSuivant, commencer, demarchesOuvertes, ouvrirPoste, prendreTicket, siteParId, ticketDe, terminer } from "./file.ts";
+import { arriver, joursLibres, reservable, reserver } from "./rendezvous.ts";
 import { maintenant } from "./domaine/horaires.ts";
 import { hacher, motDePasseProvisoire } from "./motdepasse.ts";
-import { inventerHistorique } from "./historique.ts";
+import { inventerHistorique, inventerRdv } from "./historique.ts";
 import { lirePlateforme } from "./plateforme.ts";
 
 /** Établissements fictifs. Mot de passe commun des comptes de démonstration, affiché sur la page de connexion. */
@@ -23,6 +24,9 @@ const LIEUX = [
   { type: "Impôts", court: "impots", nom: "Centre des impôts du Plateau fleuri", sites: [["Accueil du public", "Rez-de-chaussée"]] },
 ];
 
+/** Fêtes ivoiriennes à date fixe. Les fêtes religieuses mobiles s'ajoutent chaque année dans « Jours fériés communs ». */
+const FERIES = ["01-01", "05-01", "08-07", "08-15", "11-01", "11-15", "12-25"];
+
 export const enDemo = () => process.env.DEMO === "1";
 
 export async function installerDemo() {
@@ -34,7 +38,7 @@ export async function installerDemo() {
     const [t] = await sql<{ id: number }[]>`select id from types_etablissement where nom = ${l.type}`;
     const o = t && (await creerOrganisation(l.nom, t.id, true));
     if (!o) continue;
-    await sql`update organisations set reglages = ${json({ "ticket.horsHoraires": true })} where id = ${o.id}`;
+    await sql`update organisations set reglages = ${json({ "ticket.horsHoraires": true, "module.rendezvous": l.court !== "impots", "horaire.feries": FERIES })} where id = ${o.id}`;
     await sql`insert into utilisateurs (organisation_id, identifiant, nom, hash, role)
       values (${o.id}, ${`admin.${l.court}`}, 'Admin démo', ${hash}, 'admin')`;
     for (const [i, [nom, adresse]] of l.sites.entries()) {
@@ -65,6 +69,32 @@ export async function completerHistorique() {
     select s.id from sites s join organisations o on o.id = s.organisation_id
     where o.demo and not exists (select 1 from tickets t where t.site_id = s.id and t.jour < jour_local() - 5)`;
   for (const s of sites) await inventerHistorique(s.id);
+  const sansRdv = await sql<{ id: number }[]>`
+    select s.id from sites s join organisations o on o.id = s.organisation_id
+    where o.demo and not exists (select 1 from rendezvous r where r.site_id = s.id and r.jour < jour_local())`;
+  for (const s of sansRdv) if ((await siteParId(s.id))!.o["module.rendezvous"]) await inventerRdv(s.id);
+}
+
+/**
+ * Des rendez-vous se prennent, et presque tous sont honorés à l'heure.
+ * Ceux des visiteurs et des agents ne sont jamais touchés : on reconnaît les inventés à leur canal « mobile » sans téléphone.
+ */
+export async function animerRdv(siteId: number) {
+  const s = await siteParId(siteId);
+  if (!s?.o["module.rendezvous"]) return;
+  const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`select count(*)::int as n from rendezvous where site_id = ${s.id} and statut = 'pris' and prevu_a > now()`;
+  const demarches = (await demarchesOuvertes(s.id)).filter((d) => reservable(s, d));
+  for (let i = n; i < Math.min(n + 4, 30) && demarches.length; i++) {
+    const d = demarches[Math.floor(Math.random() * demarches.length)]!;
+    const jours = await joursLibres(s, d);
+    const j = jours[Math.floor(Math.random() ** 2 * Math.min(8, jours.length))];
+    const libres = j?.creneaux.filter((c) => c.libre) ?? [];
+    if (libres.length) await reserver(d.id, j!.jour, libres[Math.floor(Math.random() * libres.length)]!.heure).catch(() => {});
+  }
+  const venus = await sql<{ jeton: string }[]>`
+    select jeton from rendezvous where site_id = ${s.id} and jour = jour_local() and statut = 'pris' and canal = 'mobile' and appareil is null and id % 8 <> 0
+      and now() between prevu_a - interval '12 minutes' and prevu_a + interval '10 minutes'`;
+  for (const r of venus) if (Math.random() < 0.05) await arriver(r.jeton, { canal: Math.random() < 0.6 ? "mobile" : "borne" }).catch(() => {});
 }
 
 /**
@@ -112,6 +142,7 @@ async function battre() {
     select s.id, (select count(*)::int from tickets t where t.site_id = s.id and t.statut = 'attente' and t.jour = jour_local()) as attente
     from sites s join organisations o on o.id = s.organisation_id where o.demo and s.actif`;
   for (const s of sites) {
+    await animerRdv(s.id);
     const arrivees = s.attente < 5 ? 3 : s.attente < 14 && Math.random() < 0.35 ? 1 : 0;
     const demarches = await sql<{ id: number }[]>`select id from demarches where site_id = ${s.id} and actif`;
     for (let i = 0; i < arrivees && demarches.length; i++) {

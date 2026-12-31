@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { direEcart, direMinutes, direTickets, intervalle, joursEntre, lundi, periodes, pourcent, type Periode } from "@/lib/domaine/statistiques.ts";
 import { pluriel } from "@/lib/domaine/texte.ts";
 import type { Options } from "@/lib/catalogue.ts";
-import { aujourdhui, commentaires, enDirect, parAvis, parGuichet, parHeure, parJour, parService, resumer } from "@/lib/statistiques.ts";
+import { aujourdhui, commentaires, enDirect, parAvis, parGuichet, parHeure, parJour, parService, resumer, resumerRdv } from "@/lib/statistiques.ts";
 import { Visage } from "./avis.tsx";
 import { Colonnes, type Point } from "./colonnes.tsx";
 import { Periodique } from "./periodique.tsx";
@@ -22,6 +22,7 @@ export async function Statistiques({ org, sites, site, periode, demo, o }: { o: 
   const [direct, r, avant, heures, jours] = await Promise.all([
     enDirect(ids), resumer(ids, d, objectif), d.avant ? resumer(ids, d.avant) : null, parHeure(ids, d), periode.jours ? parJour(ids, d) : ([] as LigneJour[]),
   ]);
+  const avecRdv = o["module.rendezvous"] && o["stats.rdv"];
   const attente = direct.reduce((n, x) => n + x.attente, 0);
   const longue = Math.max(...direct.map((x) => x.plus_longue ?? -1), -1);
   const base = `/admin/${org}${site ? `/${site.slug}` : ""}?onglet=statistiques`;
@@ -61,6 +62,7 @@ export async function Statistiques({ org, sites, site, periode, demo, o }: { o: 
           </dl>
           {o["stats.heures"] && <Colonnes titre="Les heures de pointe" note={periode.jours ? "Tickets pris à chaque heure, en moyenne par jour d’activité." : "Tickets pris à chaque heure."} entete="Tickets" points={pointsHeures(heures)} />}
           {periode.jours > 1 && o["stats.evolution"] && <Evolution jours={jours} de={d.de} a={d.a} parSemaine={periode.jours > 31} />}
+          {avecRdv && <RendezVous ids={ids} d={d} />}
           {o["stats.avis"] && o["module.avis"] && <Avis ids={ids} d={d} termines={r.termines} />}
           {o["stats.details"] && (site ? <Details site={site.id} d={d} /> : <Comparaison org={org} sites={sites} d={d} periode={periode} direct={new Map(direct.map((x) => [x.site_id, x.attente]))} />)}
           <p className="text-gris">Tickets pris : {pourcent(r.mobile, r.tickets)} sur téléphone, {pourcent(r.borne, r.tickets)} à la borne, {pourcent(r.accueil, r.tickets)} à l’accueil. {pluriel(r.annules, "ticket annulé", "tickets annulés")}.</p>
@@ -70,6 +72,7 @@ export async function Statistiques({ org, sites, site, periode, demo, o }: { o: 
             <div className="mt-3 flex flex-wrap gap-3">
               <a className="btn btn-clair" href={exporter("jours")} download>Résumé par jour</a>
               <a className="btn btn-clair" href={exporter("passages")} download>Détail des passages</a>
+              {avecRdv && <a className="btn btn-clair" href={exporter("rendezvous")} download>Rendez-vous par jour</a>}
             </div>
           </section>
         </div>
@@ -121,6 +124,25 @@ function Evolution({ jours, de, a, parSemaine }: { jours: LigneJour[]; de: strin
       <Colonnes titre={`Attente moyenne ${quand}`} note="En minutes, avant un appel." entete="Attente" points={points((g) => (g.poids ? g.minutes / g.poids : null), direMinutes)} />
       <Colonnes titre={`Tickets pris ${quand}`} note={parSemaine ? "La première et la dernière semaine peuvent être incomplètes." : undefined} entete="Tickets" points={points((g) => g.tickets, (v) => direTickets(v ?? 0))} />
     </>
+  );
+}
+
+async function RendezVous({ ids, d }: { ids: number[]; d: { de: string; a: string } }) {
+  const r = await resumerRdv(ids, d);
+  return (
+    <section className="carte px-6 py-5">
+      <h2 className="text-xl">Rendez-vous</h2>
+      {!r.pris ? <p className="mt-1 text-gris">Aucun rendez-vous sur cette période.</p> : (
+        <>
+          <p className="text-base text-gris">{pluriel(r.pris, "rendez-vous pris", "rendez-vous pris")} pour cette période.</p>
+          <dl className="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-3">
+            <Chiffre nom={r.tard ? `honorés, dont ${r.tard} en retard` : "honorés"}>{r.honores}</Chiffre>
+            <Chiffre nom="annulés">{r.annules}</Chiffre>
+            {r.attendus > 0 ? <Chiffre nom="encore attendus">{r.attendus}</Chiffre> : <Chiffre nom={`manqués, soit ${pourcent(r.manques, r.manques + r.honores)}`}>{r.manques}</Chiffre>}
+          </dl>
+        </>
+      )}
+    </section>
   );
 }
 

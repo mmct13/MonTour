@@ -113,6 +113,21 @@ export async function detail(sites: number[], d: Dates) {
     where ${portee(sites, d)} order by t.jour, y.nom, p.appele_a`;
 }
 
+export type ResumeRdv = { pris: number; honores: number; tard: number; annules: number; manques: number; attendus: number };
+const RDV = sql`count(*)::int as pris, count(*) filter (where r.statut = 'arrive')::int as honores, count(*) filter (where r.tard)::int as tard,
+  count(*) filter (where r.statut = 'annule')::int as annules, count(*) filter (where r.statut = 'pris' and r.jour < ${JOUR})::int as manques,
+  count(*) filter (where r.statut = 'pris' and r.jour >= ${JOUR})::int as attendus`;
+/** Rendez-vous prévus sur la période. Un rendez-vous n'est manqué qu'une fois sa journée finie. */
+export async function resumerRdv(sites: number[], d: Dates) {
+  const [r] = await sql<ResumeRdv[]>`select ${RDV} from rendezvous r where r.site_id = any(${sites}) and r.jour between ${d.de}::date and ${d.a}::date`;
+  return r!;
+}
+export async function rdvParJour(sites: number[], d: Dates) {
+  return sql<(ResumeRdv & { jour: string; site: string })[]>`
+    select r.jour::text as jour, s.nom as site, ${RDV} from rendezvous r join sites s on s.id = r.site_id
+    where r.site_id = any(${sites}) and r.jour between ${d.de}::date and ${d.a}::date group by r.jour, s.id order by s.nom, r.jour`;
+}
+
 /** Avis tels qu'ils ont été proposés, du meilleur au moins bon. */
 export async function parAvis(sites: number[], d: Dates) {
   return sql<{ texte: string; score: number; n: number }[]>`
