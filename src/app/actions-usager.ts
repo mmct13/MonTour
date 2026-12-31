@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,17 +7,11 @@ import type { Retour } from "@/composants/formulaire.tsx";
 import { annulerTicket, commenter, donnerAvis, prendreTicket, Refus, revenir } from "@/lib/file.ts";
 import { abonnementValide, abonner } from "@/lib/notifications.ts";
 import { enHttps } from "@/lib/session.ts";
-import { COOKIE_LANGUE } from "@/lib/visiteur.ts";
-
-const APPAREIL = "mt_appareil";
+import { COOKIE_LANGUE, marquerAppareil } from "@/lib/visiteur.ts";
 
 export async function prendre(_: Retour, f: FormData): Promise<Retour> {
   const c = await cookies();
-  let appareil = c.get(APPAREIL)?.value;
-  if (!appareil) {
-    appareil = randomUUID();
-    c.set(APPAREIL, appareil, { httpOnly: true, sameSite: "lax", secure: await enHttps(), path: "/", maxAge: 86_400 });
-  }
+  const appareil = await marquerAppareil(1);
   let jeton: string;
   try {
     const id = Number(f.get("demarche"));
