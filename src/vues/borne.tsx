@@ -2,6 +2,7 @@ import { Borne, type VueLangue } from "@/composants/borne.tsx";
 import { Habillage } from "@/composants/base.tsx";
 import { Icone } from "@/composants/icone.tsx";
 import { disponibilite, type Demarche, type EtatFile, type Site } from "@/lib/file.ts";
+import { reservable } from "@/lib/rendezvous.ts";
 import type { Voix } from "@/lib/voix.ts";
 
 export type LangueBorne = { id: number | null; nom: string; code: string; v: Voix };
@@ -24,6 +25,7 @@ export function VueBorne({ s, demarches, etat, langues }: { s: Site; demarches: 
       question: v.t("accueil.question"), vide: v.t("accueil.vide"), priorite: v.t("demarche.priorite"), ecouter: v.t("borne.ecouter"), touchez: v.t("borne.touchez"),
       numero: v.t("borne.numero"), prenez: v.t(imprimer ? "borne.prenez" : "borne.retenez"), dit: v.t("borne.dit"), merci: v.t("borne.merci"), retour: v.t("borne.retour"),
       instant: v.t("borne.instant"), erreur: v.t("borne.erreur"), recommencer: v.t("borne.recommencer"), fermee: v.t("borne.fermee"),
+      rdv: v.t("borne.rdv"), saisir: v.t("rdv.saisir"), valider: v.t("borne.valider"), effacer: v.t("borne.effacer"),
     },
   });
   return (
@@ -34,7 +36,7 @@ export function VueBorne({ s, demarches, etat, langues }: { s: Site; demarches: 
         <p className="font-titre text-3xl font-bold sm:text-4xl">{s.org_nom}<span className="block text-xl font-normal">{s.nom}</span></p>
       </header>
       <div className="pagne shrink-0" />
-      <Borne langues={langues.map(dire)} regles={{ voix: o["borne.voix"], vitesse: Number(o["borne.vitesse"]), apresTicket: o["borne.apresTicket"], inactif: o["borne.inactif"], imprimer }} />
+      <Borne langues={langues.map(dire)} regles={{ voix: o["borne.voix"], vitesse: Number(o["borne.vitesse"]), apresTicket: o["borne.apresTicket"], inactif: o["borne.inactif"], imprimer, rdv: demarches.some((d) => reservable(s, d)) }} />
     </Habillage>
   );
 }

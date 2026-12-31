@@ -27,6 +27,6 @@ export function LancerImpression({ auto, largeur }: { auto: boolean; largeur: st
 }
 
 /** Imprime un ticket sans quitter la page. */
-export function ImpressionCachee({ jeton }: { jeton: string }) {
-  return <iframe key={jeton} src={`/ticket/${jeton}/imprimer?auto=1`} title="Impression du ticket" aria-hidden tabIndex={-1} className="pointer-events-none fixed -left-[200vw] h-[1000px] w-[400px]" />;
+export function ImpressionCachee({ jeton, espace = "ticket" }: { jeton: string; espace?: "ticket" | "rendez-vous" }) {
+  return <iframe key={jeton} src={`/${espace}/${jeton}/imprimer?auto=1`} title="Impression" aria-hidden tabIndex={-1} className="pointer-events-none fixed -left-[200vw] h-[1000px] w-[400px]" />;
 }
