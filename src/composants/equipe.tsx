@@ -46,7 +46,7 @@ export async function Equipe({ u, organisation, site }: { u: Utilisateur; organi
         {!membres.length && <li className="px-5 py-6 text-gris">Aucun membre pour le moment.</li>}
       </ul>
       <Ajout titre="Ajouter une personne">
-        <Formulaire action={enregistrerMembre} className="space-y-5">
+        <Formulaire vider action={enregistrerMembre} className="space-y-5">
           <input type="hidden" name="organisation" value={organisation} />
           <div className="grid gap-5 sm:grid-cols-2">
             <Champ nom="nom" libelle="Nom" required maxLength={80} />

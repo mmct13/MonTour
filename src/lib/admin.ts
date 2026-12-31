@@ -3,7 +3,8 @@ import type { TransactionSql } from "postgres";
 import { sql } from "./db.ts";
 import { slugifier } from "./domaine/texte.ts";
 import type { Horaires } from "./domaine/horaires.ts";
-import { TYPES_LIVRES, type Modele, type Reglages } from "./reglages.ts";
+import type { Brut } from "./catalogue.ts";
+import { TYPES_LIVRES, type DemarcheModele, type Modele } from "./reglages.ts";
 
 export const json = (v: unknown) => sql.json(v as postgres.JSONValue);
 
@@ -33,20 +34,21 @@ async function remplirSite(tx: TransactionSql, siteId: number, m: Modele) {
       insert into services (site_id, nom, lettre, duree_min) values (${siteId}, ${s.nom}, ${s.lettre}, ${s.duree}) returning id`;
     ids.set(s.lettre, r!.id);
   }
-  for (const d of m.demarches) {
-    await tx`insert into demarches (site_id, nom, description, pieces, etapes)
-      values (${siteId}, ${d.nom}, ${d.description}, ${json(d.pieces)}, ${d.etapes.map((e) => ids.get(e)!)})`;
+  for (const [rang, d] of m.demarches.entries()) {
+    await tx`insert into demarches (site_id, nom, description, pieces, etapes, rang, icone, prix, horaires, champs, borne, limite_jour)
+      values (${siteId}, ${d.nom}, ${d.description}, ${json(d.pieces)}, ${d.etapes.map((e) => ids.get(e)!)}, ${rang + 1}, ${d.icone ?? ""}, ${d.prix ?? ""},
+        ${d.horaires ? json(d.horaires) : null}, ${json(d.champs ?? [])}, ${d.borne ?? true}, ${d.limite ?? null})`;
   }
-  for (const g of m.guichets) await tx`insert into guichets (site_id, nom) values (${siteId}, ${g})`;
+  for (const [rang, g] of m.guichets.entries()) await tx`insert into guichets (site_id, nom, rang) values (${siteId}, ${g}, ${rang + 1})`;
 }
 
-export async function creerSite(organisationId: number, nom: string, adresse: string, m: Modele) {
+export async function creerSite(organisationId: number, nom: string, adresse: string, m: Modele, reglages: Brut = {}) {
   return sql.begin(async (tx) => {
     const slug = await slugLibre(nom, async (s) =>
       (await tx`select 1 from sites where organisation_id = ${organisationId} and slug = ${s}`).length > 0);
     const [s] = await tx<{ id: number }[]>`
-      insert into sites (organisation_id, slug, nom, adresse, horaires)
-      values (${organisationId}, ${slug}, ${nom}, ${adresse}, ${json(m.horaires)}) returning id`;
+      insert into sites (organisation_id, slug, nom, adresse, horaires, reglages)
+      values (${organisationId}, ${slug}, ${nom}, ${adresse}, ${json(m.horaires)}, ${json(reglages)}) returning id`;
     await remplirSite(tx, s!.id, m);
     return { id: s!.id, slug };
   });
@@ -57,29 +59,30 @@ export async function creerOrganisation(nom: string, typeId: number, demo = fals
   if (!t) return null;
   const slug = await slugLibre(nom, async (s) => (await sql`select 1 from organisations where slug = ${s}`).length > 0);
   const [o] = await sql<{ id: number }[]>`
-    insert into organisations (slug, nom, type_nom, reglages, demo, ephemere)
-    values (${slug}, ${nom}, ${t.nom}, ${json(t.modele.reglages)}, ${demo}, ${ephemere}) returning id`;
+    insert into organisations (slug, nom, type_nom, base, reglages, demo, ephemere)
+    values (${slug}, ${nom}, ${t.nom}, ${json(t.modele.reglages)}, '{}', ${demo}, ${ephemere}) returning id`;
   return { id: o!.id, slug, modele: t.modele };
 }
 
 /** Photographie d'un site réel, réutilisable pour un nouveau site ou comme nouveau type d'établissement. */
 export async function modeleDepuisSite(siteId: number): Promise<Modele | null> {
-  const [s] = await sql<{ horaires: Horaires; reglages: Reglages }[]>`
-    select s.horaires, o.reglages from sites s join organisations o on o.id = s.organisation_id where s.id = ${siteId}`;
+  const [s] = await sql<{ horaires: Horaires; reglages: Brut }[]>`
+    select s.horaires, o.base || o.reglages || s.reglages as reglages from sites s join organisations o on o.id = s.organisation_id where s.id = ${siteId}`;
   if (!s) return null;
   const services = await sql<{ id: number; nom: string; lettre: string; duree: number }[]>`
     select id, nom, lettre, duree_min as duree from services where site_id = ${siteId} and actif order by lettre`;
   const lettres = new Map(services.map((x) => [x.id, x.lettre]));
-  const demarches = await sql<{ nom: string; description: string; pieces: string[]; etapes: number[] }[]>`
-    select nom, description, pieces, etapes from demarches where site_id = ${siteId} and actif order by id`;
-  const guichets = await sql<{ nom: string }[]>`select nom from guichets where site_id = ${siteId} and actif order by id`;
+  const demarches = await sql<(Omit<DemarcheModele, "etapes"> & { etapes: number[] })[]>`
+    select nom, description, pieces, etapes, icone, prix, horaires, champs, borne, limite_jour as limite
+    from demarches where site_id = ${siteId} and actif order by rang, id`;
+  const guichets = await sql<{ nom: string }[]>`select nom from guichets where site_id = ${siteId} and actif order by rang, id`;
   return {
     reglages: s.reglages,
     horaires: s.horaires,
     services: services.map(({ nom, lettre, duree }) => ({ nom, lettre, duree })),
     demarches: demarches
       .filter((d) => d.etapes.every((e) => lettres.has(e)))
-      .map((d) => ({ nom: d.nom, description: d.description, pieces: d.pieces, etapes: d.etapes.map((e) => lettres.get(e)!) })),
+      .map((d) => ({ ...d, etapes: d.etapes.map((e) => lettres.get(e)!) })),
     guichets: guichets.map((g) => g.nom),
   };
 }

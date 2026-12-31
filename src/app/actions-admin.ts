@@ -3,15 +3,18 @@
 import { revalidatePath } from "next/cache";
 import type { Retour } from "@/composants/formulaire.tsx";
 import { creerOrganisation, creerSite, json, modeleDepuisSite, noter } from "@/lib/admin.ts";
+import { verifierContenu } from "@/lib/contenu.ts";
 import { nouveauCode } from "@/lib/bornes.ts";
 import { signaler, sql } from "@/lib/db.ts";
 import { enDemo, remettreAZero, SUPER_DEMO } from "@/lib/demo.ts";
-import { slugifier } from "@/lib/domaine/texte.ts";
-import { JOURS, type Horaires } from "@/lib/domaine/horaires.ts";
+import { verifierHoraires, type Horaires } from "@/lib/domaine/horaires.ts";
 import { Refus, siteParId } from "@/lib/file.ts";
+import { optionsOrganisation } from "@/lib/sites.ts";
+import { CLES_TEXTE } from "@/lib/voix.ts";
 import { adressePublique } from "@/lib/hote.ts";
 import { hacher, motDePasseProvisoire } from "@/lib/motdepasse.ts";
-import type { Modele, Reglages } from "@/lib/reglages.ts";
+import { CATALOGUE, dateValide, type Cle, type CleTexte } from "@/lib/catalogue.ts";
+import type { ChampDemande, Modele } from "@/lib/reglages.ts";
 import { exiger, peutRegler, type Utilisateur } from "@/lib/session.ts";
 
 /* ---------- Lecture des formulaires ---------- */
@@ -48,19 +51,49 @@ async function tenter(agir: () => Promise<string>): Promise<Retour> {
   }
 }
 
+function lireJson<T>(f: FormData, nom: string, defaut: T): T {
+  try {
+    const v = JSON.parse(String(f.get(nom) ?? "null")) as T | null;
+    return v === null || Array.isArray(v) !== Array.isArray(defaut) ? defaut : v;
+  } catch {
+    return defaut;
+  }
+}
+function lireHoraires(f: FormData): Horaires {
+  const h = verifierHoraires(lireJson<unknown>(f, "horaires", {}));
+  if (typeof h === "string") throw new Refus(h);
+  return h;
+}
+
+/** Vérifie une image envoyée et la rend sous forme de texte, ou null si aucune n'est fournie. */
+async function lireImage(f: FormData, nom: string, libelle: string, ko: number) {
+  const x = f.get(nom);
+  if (!(x instanceof File) || !x.size) return null;
+  if (x.size > ko * 1000) throw new Refus(`${libelle} : ${ko} Ko au maximum.`);
+  const b = Buffer.from(await x.arrayBuffer());
+  const type = b.subarray(0, 4).toString("hex") === "89504e47" ? "png" : b.subarray(0, 3).toString("hex") === "ffd8ff" ? "jpeg"
+    : b.subarray(8, 12).toString("latin1") === "WEBP" ? "webp" : null;
+  if (!type) throw new Refus(`${libelle} : choisissez une image PNG, JPEG ou WebP.`);
+  return `data:image/${type};base64,${b.toString("base64")}`;
+}
+
+const VIERGE: Modele = { reglages: {}, horaires: {}, services: [], demarches: [], guichets: [] };
+
 /* ---------- Droits ---------- */
 
-async function surSite(f: FormData) {
+/** `droit` : ce qu'un responsable doit être autorisé à modifier. */
+async function surSite(f: FormData, droit: Cle & `droits.${string}`) {
   const u = await exiger("super", "admin", "responsable");
   const site = await siteParId(ident(f, "site"));
   if (!site || !peutRegler(u, site.organisation_id, site.id)) throw new Refus("Vous n’avez pas accès à ce site.");
+  if (u.role === "responsable" && !site.o[droit]) throw new Refus("Votre administrateur se réserve ce réglage.");
   return { u, site };
 }
 
 async function surOrganisation(f: FormData) {
   const u = await exiger("super", "admin");
   const id = ident(f, "organisation");
-  const [o] = await sql<{ id: number; reglages: Reglages; demo: boolean }[]>`select id, reglages, demo from organisations where id = ${id}`;
+  const [o] = await sql<{ id: number; slug: string; demo: boolean }[]>`select id, slug, demo from organisations where id = ${id}`;
   if (!o || !peutRegler(u, o.id)) throw new Refus("Vous n’avez pas accès à cette organisation.");
   return { u, o };
 }
@@ -84,7 +117,7 @@ export async function razDemo(): Promise<Retour> {
 
 export async function enregistrerService(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, site } = await surSite(f);
+    const { u, site } = await surSite(f, "droits.services");
     const nom = texte(f, "nom", "Nom du service", { max: 60 });
     const lettre = texte(f, "lettre", "Lettre", { max: 1 }).toUpperCase();
     if (!/^[A-Z]$/.test(lettre)) throw new Refus("La lettre doit être comprise entre A et Z.");
@@ -104,7 +137,7 @@ export async function enregistrerService(_: Retour, f: FormData) {
 
 export async function enregistrerDemarche(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, site } = await surSite(f);
+    const { u, site } = await surSite(f, "droits.demarches");
     const nom = texte(f, "nom", "Nom de la démarche", { max: 80 });
     const description = texte(f, "description", "Description", { max: 200, requis: false });
     const pieces = texte(f, "pieces", "Pièces à fournir", { max: 2000, requis: false }).split("\n").map((x) => x.trim()).filter(Boolean);
@@ -113,13 +146,18 @@ export async function enregistrerDemarche(_: Retour, f: FormData) {
     const connus = await sql`select id from services where site_id = ${site.id} and id = any(${etapes})`;
     if (connus.length !== new Set(etapes).size) throw new Refus("Une étape ne correspond à aucun service de ce site.");
     const limite = String(f.get("limite") ?? "").trim() ? entier(f, "limite", "Tickets par jour", 1, 5000) : null;
+    const icone = texte(f, "icone", "Icône", { max: 20, requis: false }), prix = texte(f, "prix", "Prix indicatif", { max: 60, requis: false });
+    const champs = lireJson<ChampDemande[]>(f, "champs", []).map((c) => ({ libelle: String(c?.libelle ?? "").trim(), requis: c?.requis === true })).filter((c) => c.libelle);
+    if (champs.length > 5 || champs.some((c) => c.libelle.length > 60) || new Set(champs.map((c) => c.libelle)).size !== champs.length) throw new Refus("Informations demandées : 5 au maximum, toutes différentes.");
+    const horaires = f.has("horaires") ? json(lireHoraires(f)) : null;
     const id = ident(f, "id");
     if (id) {
-      await sql`update demarches set nom = ${nom}, description = ${description}, pieces = ${json(pieces)}, etapes = ${etapes},
-        limite_jour = ${limite}, actif = ${coche(f, "actif")} where id = ${id} and site_id = ${site.id}`;
+      await sql`update demarches set nom = ${nom}, description = ${description}, pieces = ${json(pieces)}, etapes = ${etapes}, icone = ${icone}, prix = ${prix},
+        champs = ${json(champs)}, horaires = ${horaires}, borne = ${coche(f, "borne")}, limite_jour = ${limite}, actif = ${coche(f, "actif")} where id = ${id} and site_id = ${site.id}`;
     } else {
-      await sql`insert into demarches (site_id, nom, description, pieces, etapes, limite_jour)
-        values (${site.id}, ${nom}, ${description}, ${json(pieces)}, ${etapes}, ${limite})`;
+      await sql`insert into demarches (site_id, nom, description, pieces, etapes, limite_jour, icone, prix, champs, horaires, borne, rang)
+        values (${site.id}, ${nom}, ${description}, ${json(pieces)}, ${etapes}, ${limite}, ${icone}, ${prix}, ${json(champs)}, ${horaires}, ${coche(f, "borne")},
+          (select coalesce(max(rang), 0) + 1 from demarches where site_id = ${site.id}))`;
     }
     await tracer(u, site.organisation_id, `${site.nom} : démarche « ${nom} » ${id ? "modifiée" : "ajoutée"}`);
     await signaler(sql, site.id);
@@ -129,11 +167,11 @@ export async function enregistrerDemarche(_: Retour, f: FormData) {
 
 export async function enregistrerGuichet(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, site } = await surSite(f);
+    const { u, site } = await surSite(f, "droits.guichets");
     const nom = texte(f, "nom", "Nom", { max: 30 });
     const id = ident(f, "id");
     if (id) await sql`update guichets set nom = ${nom}, actif = ${coche(f, "actif")} where id = ${id} and site_id = ${site.id}`;
-    else await sql`insert into guichets (site_id, nom) values (${site.id}, ${nom})`;
+    else await sql`insert into guichets (site_id, nom, rang) values (${site.id}, ${nom}, (select coalesce(max(rang), 0) + 1 from guichets where site_id = ${site.id}))`;
     await tracer(u, site.organisation_id, `${site.nom} : « ${nom} » ${id ? "modifié" : "ajouté"}`);
     return "Enregistré.";
   });
@@ -141,27 +179,13 @@ export async function enregistrerGuichet(_: Retour, f: FormData) {
 
 export async function enregistrerSite(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, site } = await surSite(f);
+    const { u, site } = await surSite(f, "droits.horaires");
     const nom = texte(f, "nom", "Nom du site", { max: 80 });
     const adresse = texte(f, "adresse", "Adresse", { max: 160, requis: false });
-    const horaires: Horaires = {};
-    JOURS.forEach((jour, i) => {
-      const plages: [string, string][] = [];
-      for (const n of [1, 2]) {
-        const a = String(f.get(`j${i + 1}a${n}`) ?? ""), b = String(f.get(`j${i + 1}b${n}`) ?? "");
-        if (!a && !b) continue;
-        if (!/^\d\d:\d\d$/.test(a) || !/^\d\d:\d\d$/.test(b) || a >= b) throw new Refus(`${jour} : vérifiez les heures d’ouverture et de fermeture.`);
-        const avant = plages.at(-1);
-        if (avant && a < avant[1]) throw new Refus(`${jour} : les deux plages se chevauchent.`);
-        plages.push([a, b]);
-      }
-      if (plages.length) horaires[String(i + 1)] = plages;
-    });
+    const horaires = lireHoraires(f);
     const fermetures = texte(f, "fermetures", "Jours de fermeture", { max: 3000, requis: false }).split(/\s+/).filter(Boolean).map((d) => {
-      const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(d);
-      const iso = m && `${m[3]}-${m[2]}-${m[1]}`;
-      const date = iso ? new Date(`${iso}T00:00:00Z`) : null;
-      if (!iso || !date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) throw new Refus(`« ${d} » n’est pas une date valide. Écrivez JJ/MM/AAAA.`);
+      const iso = d.split("/").reverse().join("-");
+      if (!dateValide(iso)) throw new Refus(`« ${d} » n’est pas une date valide. Écrivez JJ/MM ou JJ/MM/AAAA.`);
       return iso;
     });
     const actif = u.role === "responsable" ? site.actif : coche(f, "actif");
@@ -182,76 +206,95 @@ export async function ajouterSite(_: Retour, f: FormData) {
     const adresse = texte(f, "adresse", "Adresse", { max: 160, requis: false });
     const source = await siteParId(ident(f, "source"));
     if (source && source.organisation_id !== o.id) throw new Refus("Vous n’avez pas accès à ce site.");
-    const modele: Modele = (source && (await modeleDepuisSite(source.id))) || { reglages: o.reglages, horaires: {}, services: [], demarches: [], guichets: [] };
-    await creerSite(o.id, nom, adresse, modele);
+    const modele: Modele = (source && (await modeleDepuisSite(source.id))) || VIERGE;
+    await creerSite(o.id, nom, adresse, modele, source?.reglages);
     await tracer(u, o.id, `Site « ${nom} » créé`);
     return "Site créé. Ouvrez-le pour l’ajuster, puis ajoutez ses agents.";
   });
 }
 
-export async function enregistrerApparence(_: Retour, f: FormData) {
+export async function enregistrerIdentite(_: Retour, f: FormData) {
   return tenter(async () => {
     const { u, o } = await surOrganisation(f);
     const nom = texte(f, "nom", "Nom de l’organisation", { max: 80 });
-    const couleur = texte(f, "couleur", "Couleur", { max: 7 });
-    if (!/^#[0-9a-f]{6}$/i.test(couleur)) throw new Refus("La couleur n’est pas valide.");
-    const reglages: Reglages = { ...o.reglages, apparence: { couleur } };
-    await sql`update organisations set nom = ${nom}, reglages = ${json(reglages)} where id = ${o.id}`;
-    const logo = f.get("logo");
-    if (coche(f, "sanslogo")) await sql`update organisations set logo = null where id = ${o.id}`;
-    else if (logo instanceof File && logo.size) {
-      if (logo.size > 200_000) throw new Refus("Le logo doit peser moins de 200 Ko.");
-      const b = Buffer.from(await logo.arrayBuffer());
-      const type = b.subarray(0, 4).toString("hex") === "89504e47" ? "png" : b.subarray(0, 3).toString("hex") === "ffd8ff" ? "jpeg"
-        : b.subarray(8, 12).toString("latin1") === "WEBP" ? "webp" : null;
-      if (!type) throw new Refus("Le logo doit être une image PNG, JPEG ou WebP.");
-      await sql`update organisations set logo = ${`data:image/${type};base64,${b.toString("base64")}`} where id = ${o.id}`;
-    }
-    await tracer(u, o.id, "Apparence modifiée");
-    return "Apparence enregistrée.";
+    const [logo, image] = await Promise.all([lireImage(f, "logo", "Logo", 200), lireImage(f, "image", "Image d’accueil", 600)]);
+    await sql`update organisations set nom = ${nom} where id = ${o.id}`;
+    if (logo || coche(f, "sanslogo")) await sql`update organisations set logo = ${logo} where id = ${o.id}`;
+    if (image || coche(f, "sansimage")) await sql`update organisations set image = ${image}, image_v = left(md5(${image}), 10) where id = ${o.id}`;
+    await tracer(u, o.id, "Nom, logo ou image modifiés");
+    return "Identité enregistrée.";
   });
 }
 
-export async function enregistrerReglages(_: Retour, f: FormData) {
+/** Monte ou descend une démarche ou un guichet d'un cran. */
+export async function deplacer(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, o } = await surOrganisation(f);
-    const libelles = f.getAll("p_libelle").map((x) => String(x).trim());
-    const avances = f.getAll("p_avance").map(Number);
-    const vues = new Set<string>();
-    const priorites = libelles.flatMap((libelle, i) => {
-      if (!libelle) return [];
-      const avance = avances[i] ?? 0;
-      if (libelle.length > 80 || !Number.isInteger(avance) || avance < 1 || avance > 240) throw new Refus(`Priorité « ${libelle} » : l’avance doit être entre 1 et 240 minutes.`);
-      const cle = slugifier(libelle);
-      if (!cle || vues.has(cle)) throw new Refus(`La priorité « ${libelle} » est en double ou illisible.`);
-      vues.add(cle);
-      return [{ cle, libelle, avance }];
+    const quoi = f.get("quoi") === "guichets" ? "guichets" : "demarches";
+    const { site } = await surSite(f, `droits.${quoi}`);
+    await sql.begin(async (tx) => {
+      const ids = (await tx<{ id: number }[]>`select id from ${tx(quoi)} where site_id = ${site.id} order by rang, id for update`).map((x) => x.id);
+      const i = ids.indexOf(ident(f, "id")), j = f.get("sens") === "haut" ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+      await tx`update ${tx(quoi)} t set rang = x.n from unnest(${ids}::int[]) with ordinality x(id, n) where t.id = x.id`;
     });
-    const annonce = texte(f, "annonce", "Annonce vocale", { max: 200 });
-    if (!annonce.includes("{numero}") || !annonce.includes("{guichet}")) throw new Refus("L’annonce doit contenir {numero} et {guichet}.");
-    const reglages: Reglages = {
-      ...o.reglages,
-      vocabulaire: {
-        usager: texte(f, "usager", "Une personne", { max: 30 }),
-        usagers: texte(f, "usagers", "Plusieurs personnes", { max: 30 }),
-        guichet: texte(f, "guichet", "Le lieu d’appel", { max: 30 }),
-      },
-      priorites,
-      fonctionnement: {
-        delaiAbsent: entier(f, "delaiAbsent", "Délai avant absence", 0, 600),
-        delaiRetour: entier(f, "delaiRetour", "Délai de retour", 0, 240),
-        horsHoraires: coche(f, "horsHoraires"),
-        avis: coche(f, "avis"),
-      },
-      messages: {
-        accueil: texte(f, "accueil", "Message aux usagers", { max: 240, requis: false }),
-        ecran: texte(f, "ecran", "Message de l’écran", { max: 160, requis: false }),
-        annonce,
-      },
-    };
-    await sql`update organisations set reglages = ${json(reglages)} where id = ${o.id}`;
-    await tracer(u, o.id, "Règles de fonctionnement modifiées");
-    return "Règles enregistrées.";
+    await signaler(sql, site.id);
+    return "";
+  });
+}
+
+/* ---------- Langues ---------- */
+
+async function surLangues(f: FormData) {
+  const { u, o } = await surOrganisation(f);
+  if (!(await optionsOrganisation(o.id))["module.langues"]) throw new Refus("Le module « Plusieurs langues » n’est pas ouvert.");
+  return { u, o };
+}
+
+function lireLangue(f: FormData) {
+  const nom = texte(f, "nom", "Nom de la langue", { max: 30 });
+  const code = texte(f, "code", "Code de la voix", { max: 8, requis: false });
+  if (code && !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code)) throw new Refus("Le code de la voix ressemble à « en » ou « en-GB ». Laissez vide si vous ne le connaissez pas.");
+  if (nom.toLowerCase() === "français") throw new Refus("Le français est déjà la langue d’origine.");
+  return { nom, code };
+}
+
+export async function ajouterLangue(_: Retour, f: FormData) {
+  return tenter(async () => {
+    const { u, o } = await surLangues(f);
+    const { nom, code } = lireLangue(f);
+    await sql`insert into langues (organisation_id, nom, code) values (${o.id}, ${nom}, ${code})`;
+    await tracer(u, o.id, `Langue « ${nom} » ajoutée`);
+    return "Langue ajoutée. Traduisez ses textes, puis proposez-la aux usagers.";
+  });
+}
+
+export async function enregistrerLangue(_: Retour, f: FormData) {
+  return tenter(async () => {
+    const { u, o } = await surLangues(f);
+    const id = ident(f, "id");
+    if (f.get("geste") === "retirer") {
+      const [l] = await sql<{ nom: string }[]>`delete from langues where id = ${id} and organisation_id = ${o.id} returning nom`;
+      if (!l) throw new Refus("Cette langue n’existe plus.");
+      await tracer(u, o.id, `Langue « ${l.nom} » retirée`);
+      return "Langue retirée.";
+    }
+    const { nom, code } = lireLangue(f);
+    const textes: Record<string, string> = {};
+    for (const [champ, brut] of f.entries()) {
+      if (!champ.startsWith("t:")) continue;
+      const cle = champ.slice(2), v = String(brut).trim();
+      const d = CLES_TEXTE.includes(cle as CleTexte) ? CATALOGUE[cle as CleTexte] : null;
+      if (!v || (!d && !cle.startsWith("="))) continue;
+      if (v.length > 600) throw new Refus(`Une traduction dépasse 600 caractères : « ${v.slice(0, 40)}… »`);
+      const manque = d?.type === "texte" && d.vars?.find((x) => !v.includes(`{${x}}`));
+      if (manque) throw new Refus(`« ${v} » doit contenir {${manque}}.`);
+      textes[cle] = v;
+    }
+    const r = await sql`update langues set nom = ${nom}, code = ${code}, actif = ${coche(f, "actif")}, textes = ${json(textes)} where id = ${id} and organisation_id = ${o.id}`;
+    if (!r.count) throw new Refus("Cette langue n’existe plus.");
+    await tracer(u, o.id, `Langue « ${nom} » modifiée`);
+    return "Traductions enregistrées.";
   });
 }
 
@@ -266,6 +309,7 @@ export async function enregistrerMembre(_: Retour, f: FormData) {
     if (!["admin", "responsable", "agent"].includes(role)) throw new Refus("Choisissez un rôle.");
     if (role !== "admin" && !site) throw new Refus("Choisissez un site.");
     if (!peutRegler(u, orgId, site?.id) || (u.role === "responsable" && role !== "agent")) throw new Refus("Vous n’avez pas le droit d’attribuer ce rôle.");
+    if (u.role === "responsable" && !site!.o["droits.equipe"]) throw new Refus("Votre administrateur se réserve ce réglage.");
     const [o] = await sql<{ demo: boolean; slug: string }[]>`select demo, slug from organisations where id = ${orgId}`;
     if (!o) throw new Refus("Organisation inconnue.");
 
@@ -352,8 +396,9 @@ export async function creerType(_: Retour, f: FormData) {
     const u = await exiger("super");
     const nom = texte(f, "nom", "Nom du type", { max: 60 });
     const description = texte(f, "description", "Description", { max: 200, requis: false });
-    const modele = await modeleDepuisSite(ident(f, "site"));
+    const modele = ident(f, "site") ? await modeleDepuisSite(ident(f, "site")) : VIERGE;
     if (!modele) throw new Refus("Choisissez le site à prendre comme modèle.");
+    modele.reglages = Object.fromEntries(Object.entries(modele.reglages).filter(([c]) => !c.startsWith("module.")));
     await sql`insert into types_etablissement (nom, description, modele, ephemere) values (${nom}, ${description}, ${json(modele)}, ${estPublic(u)})`;
     await tracer(u, null, `Type « ${nom} » créé`);
     return `Le type « ${nom} » est disponible pour les nouvelles organisations.${estPublic(u) ? `\n${TEMPORAIRE}` : ""}`;
@@ -374,11 +419,39 @@ export async function modifierType(_: Retour, f: FormData) {
   });
 }
 
+/** Contenu d'un type : services, démarches, guichets et horaires proposés aux nouvelles organisations. */
+export async function enregistrerContenu(_: Retour, f: FormData) {
+  return tenter(async () => {
+    const u = await exiger("super");
+    const c = verifierContenu(lireJson<unknown>(f, "contenu", {}));
+    if (typeof c === "string") throw new Refus(c);
+    const [t] = await sql<{ nom: string }[]>`update types_etablissement set modele = modele || ${json(c)}
+      where id = ${ident(f, "id")} and (ephemere or ${!estPublic(u)}) returning nom`;
+    if (!t) throw new Refus("En démonstration, les types livrés sont protégés. Créez le vôtre à partir d’un site.");
+    await tracer(u, null, `Type « ${t.nom} » : contenu modifié`);
+    return "Contenu enregistré. Les organisations déjà créées ne changent pas.";
+  });
+}
+
+export async function changerLogoProduit(_: Retour, f: FormData) {
+  return tenter(async () => {
+    const u = await exiger("super");
+    if (estPublic(u)) throw new Refus("En démonstration, la plateforme est protégée.");
+    const logo = await lireImage(f, "logo", "Logo", 200);
+    if (logo) await sql`insert into parametres (cle, valeur) values ('logo', ${json(logo)}) on conflict (cle) do update set valeur = excluded.valeur`;
+    else if (coche(f, "sanslogo")) await sql`delete from parametres where cle = 'logo'`;
+    else throw new Refus("Choisissez une image.");
+    await tracer(u, null, "Logo du produit modifié");
+    return "Logo enregistré.";
+  });
+}
+
 /* ---------- Bornes ---------- */
 
 export async function gererBorne(_: Retour, f: FormData) {
   return tenter(async () => {
-    const { u, site } = await surSite(f);
+    const { u, site } = await surSite(f, "droits.bornes");
+    if (!site.o["module.borne"]) throw new Refus("Le module « Borne d’accueil » n’est pas ouvert.");
     const id = ident(f, "id");
     if (f.get("geste") === "retirer") {
       const [b] = await sql<{ nom: string }[]>`delete from bornes where id = ${id} and site_id = ${site.id} returning nom`;
