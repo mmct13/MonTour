@@ -1,0 +1,6 @@
+@font-face { font-family: Kumbh; src: url(/src/app/polices/kumbh-sans.woff2); font-weight: 100 900; }
+@font-face { font-family: Sansation; src: url(/src/app/polices/sansation-regular.woff2); font-weight: 400; }
+@font-face { font-family: Sansation; src: url(/src/app/polices/sansation-bold.woff2); font-weight: 700; }
+:root { --police-kumbh: Kumbh; --police-sansation: Sansation; }
+*, *::before, *::after { animation: none !important; transition: none !important; }
+::-webkit-scrollbar { display: none; }

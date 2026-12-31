@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0f211a; }
+#film { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: Kumbh; font-weight: 500; color: #0f211a; }
+.scene, .plein { position: absolute; inset: 0; overflow: hidden; }
+.scene { isolation: isolate; }
+.abs { position: absolute; }
+.titre { font-family: Sansation; font-weight: 700; letter-spacing: -0.015em; line-height: 1.1; }
+.vitre { overflow: hidden; background: #fff; }
+.vitre iframe { border: 0; display: block; transform-origin: 0 0; }
+.pagne { background: #00664a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='22' viewBox='0 0 88 22'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.6'%3E%3Cpath d='M4 11 15 2l11 9-11 9zM9.500 11 15 6.500l5.500 4.500-5.500 4.500zM26 11 37 2l11 9-11 9zM31.500 11 37 6.500l5.500 4.500-5.500 4.500z'/%3E%3Cpath d='M54 1v20M59 1v20M79 1v20M84 1v20'/%3E%3Cpath d='M64 5h10M64 11h10M64 17h10' stroke-dasharray='2 2'/%3E%3C/g%3E%3Cpath d='M13 11l2-1.700 2 1.700-2 1.700zM35 11l2-1.700 2 1.700-2 1.700z' fill='%23ff8a1f'/%3E%3C/svg%3E") repeat-x center / auto 100%; }
+.telephone { position: absolute; border-radius: 58px; background: #0f211a; padding: 14px; box-shadow: 0 26px 0 -10px rgb(0 0 0 / .22); }
+.telephone .vitre { border-radius: 45px; }
+.televiseur { position: absolute; border-radius: 26px; background: #0f211a; padding: 18px; box-shadow: 0 26px 0 -10px rgb(0 0 0 / .22); }
+.televiseur .vitre { border-radius: 10px; }
+.fenetre { position: absolute; isolation: isolate; border-radius: 18px; overflow: hidden; background: #0f211a; box-shadow: 0 24px 0 -10px rgb(0 0 0 / .2); }
+.fenetre .haut { height: 40px; display: flex; gap: 10px; align-items: center; padding-left: 20px; }
+.fenetre .haut i { width: 13px; height: 13px; border-radius: 50%; background: #91a39b; }
+.cranté { --r: 9px; background: #fff;
+  mask: radial-gradient(circle at 50% 0, #0000 var(--r), #000 calc(var(--r) + .5px)) 50% 0 / 28px 51% repeat-x, radial-gradient(circle at 50% 100%, #0000 var(--r), #000 calc(var(--r) + .5px)) 50% 100% / 28px 51% repeat-x; }
+#soustitre { z-index: 10; position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: max-content; max-width: 1700px; padding: 14px 34px 16px; border-radius: 14px; background: #0f211a; color: #fff; font-size: 42px; font-weight: 600; line-height: 1.25; text-align: center; }
+#soustitre.meme { background: #ff8a1f; color: #0f211a; }
+.tablette .telephone .vitre { border-radius: 20px; }
