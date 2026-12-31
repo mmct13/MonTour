@@ -1,0 +1,32 @@
+"use client";
+
+import { useEffect } from "react";
+
+/** Ajuste la longueur du papier au contenu, pour ne pas gâcher de rouleau. */
+function ajusterPapier() {
+  const mm = Math.ceil((document.getElementById("ticket")!.getBoundingClientRect().height * 25.4) / 96) + 4;
+  const style = document.getElementById("papier") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "papier" }));
+  style.textContent = `@page { size: 80mm ${mm}mm; margin: 0 } @media print { body { background: #fff } #hors-papier { display: none } }`;
+}
+
+export function LancerImpression({ auto }: { auto: boolean }) {
+  useEffect(() => {
+    let vivant = true;
+    void document.fonts.ready.then(() => {
+      if (!vivant) return;
+      ajusterPapier();
+      if (auto) window.print();
+    });
+    return () => { vivant = false; };
+  }, [auto]);
+  return (
+    <div id="hors-papier" className="py-8 text-center">
+      <button className="btn" onClick={() => window.print()}>Imprimer</button>
+    </div>
+  );
+}
+
+/** Imprime un ticket sans quitter la page. */
+export function ImpressionCachee({ jeton }: { jeton: string }) {
+  return <iframe key={jeton} src={`/ticket/${jeton}/imprimer?auto=1`} title="Impression du ticket" aria-hidden tabIndex={-1} className="pointer-events-none fixed -left-[200vw] h-[1000px] w-[400px]" />;
+}
