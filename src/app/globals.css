@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@source not "../../archive";
+
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-titre: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next Variable", sans-serif;
+  --color-encre: #0f211a;
+  --color-gris: #4b5b54;
+  --color-trait: #d3ddd8;
+  --color-fond: #f1f5f3;
+  --color-appel: #ff8a1f;
+  --color-alerte: #a4231a;
+}
+
+/* inline : la valeur suit la couleur de l’administration affichée, pas celle de la racine. */
+@theme inline {
+  --color-marque: var(--marque);
+  --color-sur-marque: var(--sur-marque);
+}
+
+:root {
+  --marque: #00664a;
+  --sur-marque: #ffffff;
+  color-scheme: light;
+}
+
+body {
+  @apply bg-fond text-encre font-sans antialiased min-h-dvh;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+h1, h2, h3 { font-family: var(--font-titre); font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--color-appel); outline-offset: 2px; }
+::selection { background: #ffd9b3; color: #0f211a; }
+
+/* Bande tissée : losanges et rayures, dans l'esprit des pagnes baoulé. La signature visuelle de Mon Tour. */
+@utility pagne {
+  height: 22px;
+  background-color: var(--marque);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='22' viewBox='0 0 88 22'%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.6'%3E%3Cpath d='M4 11 15 2l11 9-11 9zM9.500 11 15 6.500l5.500 4.500-5.500 4.500zM26 11 37 2l11 9-11 9zM31.500 11 37 6.500l5.500 4.500-5.500 4.500z'/%3E%3Cpath d='M54 1v20M59 1v20M79 1v20M84 1v20' /%3E%3Cpath d='M64 5h10M64 11h10M64 17h10' stroke-dasharray='2 2'/%3E%3C/g%3E%3Cpath d='M13 11l2-1.700 2 1.700-2 1.700zM35 11l2-1.700 2 1.700-2 1.700z' fill='%23ff8a1f'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: center;
+}
+
+@utility btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
+  min-height: 3rem; padding: 0.55rem 1.25rem; border-radius: 0.5rem;
+  font-weight: 700; text-align: center; cursor: pointer;
+  background: var(--marque); color: var(--sur-marque); border: 2px solid var(--marque);
+  transition: filter 0.12s;
+  &:hover { filter: brightness(1.12); }
+  &:active { filter: brightness(0.92); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+}
+@utility btn-clair {
+  background: #fff; color: var(--color-encre); border-color: #91a39b;
+  &:hover { background: var(--color-fond); filter: none; }
+}
+@utility btn-grand { min-height: 4rem; font-size: 1.3rem; width: 100%; }
+@utility carte { background: #fff; border: 1px solid var(--color-trait); border-radius: 0.75rem; }
+@utility champ {
+  width: 100%; min-height: 3rem; padding: 0.5rem 0.8rem; background: #fff;
+  border: 1.5px solid #7f9189; border-radius: 0.5rem;
+  &:disabled { background: var(--color-fond); color: var(--color-gris); }
+}
+@utility numero { font-family: var(--font-titre); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 0.95; }
+
+/* Ticket papier : bords crantés. */
+@utility ticket-papier {
+  background: #fff;
+  --r: 9px;
+  mask: radial-gradient(circle at 50% 0, #0000 var(--r), #000 calc(var(--r) + 0.5px)) 50% 0 / 28px 51% repeat-x,
+        radial-gradient(circle at 50% 100%, #0000 var(--r), #000 calc(var(--r) + 0.5px)) 50% 100% / 28px 51% repeat-x;
+}
+
+@keyframes appel { 0%, 100% { background-color: var(--color-appel); } 50% { background-color: #ffb066; } }
+.clignote { animation: appel 1.1s ease-in-out 5; }
+@media (prefers-reduced-motion: reduce) { .clignote { animation: none; } }
