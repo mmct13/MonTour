@@ -112,3 +112,13 @@ test("une valeur ne peut pas en glisser une autre dans un texte", () => {
   assert.equal(v.t("accueil.question"), "Bonjour usager {inconnu}");
   assert.equal(v.t("notif.appelTexte", { guichet: "{numero}" }), "Allez maintenant à : {numero}.");
 });
+
+test("les contacts de la page de présentation ne peuvent pas devenir des liens dangereux", async () => {
+  const { PLATEFORME, refuser } = await import("../src/lib/catalogue.ts");
+  for (const [cle, d] of Object.entries(PLATEFORME)) assert.equal(refuser(d, d.defaut), null, cle);
+  assert.ok(refuser(PLATEFORME["contact.github"], "javascript:alert(1)"));
+  assert.ok(refuser(PLATEFORME["contact.linkedin"], "http://exemple.ci"));
+  assert.ok(refuser(PLATEFORME["contact.telephone"], "07 88"));
+  assert.ok(refuser(PLATEFORME["contact.courriel"], "a@b.ci?bcc=x@y.ci"));
+  assert.equal(refuser(PLATEFORME["contact.whatsapp"], ""), null);
+});

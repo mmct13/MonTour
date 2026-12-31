@@ -4,6 +4,13 @@
  */
 
 export type Priorite = { cle: string; libelle: string; avance: number };
+/** Contacts : ils deviennent des liens cliquables, donc leur écriture est vérifiée. */
+const FORMES = {
+  lien: [/^https:\/\/[^\s"<>]+$/, "doit être une adresse qui commence par https://"],
+  telephone: [/^\+\d[\d ]{6,20}$/, "doit commencer par +, puis l’indicatif du pays"],
+  courriel: [/^[^\s@<>?&]+@[^\s@<>?&]+\.[^\s@<>?&]+$/, "n’est pas une adresse e-mail valide"],
+} as const;
+type Forme = keyof typeof FORMES;
 type Commun = {
   groupe: string; section?: string; libelle: string; aide?: string;
   /** Pas d'exception possible par site. */ org?: true;
@@ -13,7 +20,7 @@ type Commun = {
 export type Def = Commun & (
   | { type: "oui"; defaut: boolean }
   | { type: "nombre"; defaut: number; min: number; max: number; unite?: string }
-  | { type: "texte"; defaut: string; max: number; vars?: string[]; requis?: true; long?: true; fixe?: true }
+  | { type: "texte"; defaut: string; max: number; vars?: string[]; requis?: true; long?: true; fixe?: true; forme?: Forme }
   | { type: "choix"; defaut: string; options: [string, string][] }
   | { type: "couleur"; defaut: string }
   | { type: "lignes"; defaut: string[]; min: number; max: number; long: number }
@@ -35,7 +42,7 @@ const groupe = (g: string, commun: Plus = {}) => ({
   nombres: (libelle: string, defaut: number[], min: number, max: number, combien: number, plus: Plus = {}) => ({ type: "nombres" as const, groupe: g, libelle, defaut, min, max, combien, ...commun, ...plus }),
   dates: (libelle: string, defaut: string[], plus: Plus = {}) => ({ type: "dates" as const, groupe: g, libelle, defaut, ...commun, ...plus }),
   /** Texte vu par l'usager. `fixe` : non traduisible. */
-  texte: (libelle: string, defaut: string, plus: Plus & { max?: number; vars?: string[]; requis?: true; long?: true; fixe?: true } = {}) =>
+  texte: (libelle: string, defaut: string, plus: Plus & { max?: number; vars?: string[]; requis?: true; long?: true; fixe?: true; forme?: Forme } = {}) =>
     ({ type: "texte" as const, groupe: g, libelle, defaut, max: 120, ...commun, ...plus }),
 });
 
@@ -342,14 +349,32 @@ export type Brut = Record<string, unknown>;
 /* ---------- Réglages de la plateforme ---------- */
 
 const pla = groupe("plateforme");
+const PG = { section: "Page de présentation" }, CO = { section: "Vos contacts" };
+const LISTE = "Une ligne par point. Vide : la colonne disparaît.";
 const PLATEFORME_DEF = {
-  "nom": pla.texte("Nom du produit", "Mon Tour", { max: 40, requis: true }),
-  "titre": pla.texte("Titre de la page de présentation", "Votre tour arrive. Pas besoin de faire la queue.", { requis: true }),
-  "accroche": pla.texte("Sous le titre", "Prenez votre ticket sur votre téléphone, suivez l’attente, et venez quand votre numéro approche.", { max: 240, long: true }),
-  "comment": pla.texte("Comment prendre un ticket", "Scannez le QR code affiché dans votre établissement, ou ouvrez l’adresse qu’il vous a donnée.", { max: 240, long: true }),
-  "fuseau": pla.choix("Fuseau horaire", "Africa/Abidjan", [["Africa/Abidjan", "Abidjan, Dakar, Bamako (UTC)"], ["Africa/Lagos", "Lagos, Cotonou, Douala (UTC+1)"], ["Africa/Casablanca", "Casablanca"], ["Europe/Paris", "Paris"], ["Africa/Kinshasa", "Kinshasa (UTC+1)"], ["Africa/Nairobi", "Nairobi (UTC+3)"]], { aide: "À choisir avant l’ouverture : le jour des tickets en dépend." }),
-  "conservation": pla.nombre("Conserver les tickets", 0, 0, 3650, { unite: "jours", aide: "0 : sans limite. Les plus anciens sont effacés définitivement, statistiques comprises." }),
-  "raz": pla.nombre("Heure de remise à zéro de la démonstration", 3, 0, 23, { unite: "h" }),
+  "nom": pla.texte("Nom du produit", "MonTour", { max: 40, requis: true }),
+  "titre": pla.texte("Titre", "Votre tour arrive. Pas besoin de faire la queue.", { ...PG, requis: true }),
+  "accroche": pla.texte("Sous le titre", "Prenez votre ticket sur votre téléphone, suivez l’attente, et venez quand votre numéro approche.", { ...PG, max: 240, long: true }),
+  "comment": pla.texte("Comment prendre un ticket", "Scannez le QR code affiché dans votre établissement, ou ouvrez l’adresse qu’il vous a donnée.", { ...PG, max: 240, long: true }),
+  "etapes": pla.lignes("Comment ça marche", [
+    "Voyez l’attente | Avant de vous déplacer, vous connaissez le temps d’attente et les pièces à apporter.",
+    "Prenez votre ticket | Sur votre téléphone, à la borne ou à l’accueil. Aucune application à installer.",
+    "Venez à votre tour | Votre téléphone vous prévient quand votre numéro approche.",
+  ], 0, 4, 200, { ...PG, aide: "Une étape par ligne : titre | explication." }),
+  "usagers": pla.lignes("Pour les usagers", ["Ticket et rendez-vous sans donner son nom", "Notification à l’approche de son tour", "Liste des pièces à apporter", "Ticket papier pour qui n’a pas de téléphone"], 0, 8, 120, { ...PG, aide: LISTE }),
+  "agents": pla.lignes("Pour les agents", ["Appeler le suivant d’un seul geste", "Transférer vers un autre service", "Femmes enceintes, personnes âgées ou handicapées reçues plus tôt", "Rendez-vous du jour sous les yeux"], 0, 8, 120, { ...PG, aide: LISTE }),
+  "direction": pla.lignes("Pour l’administration", ["Démarches, horaires, textes et couleurs réglés sans informaticien", "Attente et heures de pointe mesurées", "Plusieurs sites, plusieurs langues", "Écran TV avec annonce vocale"], 0, 8, 120, { ...PG, aide: LISTE }),
+  "contact.titre": pla.texte("Titre", "Un projet pour votre établissement ? Parlons-en.", { ...CO, requis: true }),
+  "contact.texte": pla.texte("Texte", "Une question, une démonstration ou une idée : appelez-moi ou écrivez-moi.", { ...CO, max: 300, long: true }),
+  "contact.nom": pla.texte("Nom affiché", "Christ-Trésor Marshall N’Guessan", CO),
+  "contact.telephone": pla.texte("Téléphone", "+225 07 88 20 78 18", { ...CO, forme: "telephone", aide: "Un contact laissé vide n’est pas affiché." }),
+  "contact.whatsapp": pla.texte("WhatsApp", "+225 07 88 20 78 18", { ...CO, forme: "telephone" }),
+  "contact.courriel": pla.texte("E-mail", "marshallchrist@yahoo.com", { ...CO, forme: "courriel" }),
+  "contact.linkedin": pla.texte("LinkedIn", "https://www.linkedin.com/in/christ-tr%C3%A9sor-marshall-n-guessan-655b0a3a9/", { ...CO, max: 200, forme: "lien" }),
+  "contact.github": pla.texte("GitHub", "https://github.com/mmct13", { ...CO, max: 200, forme: "lien" }),
+  "fuseau": pla.choix("Fuseau horaire", "Africa/Abidjan", [["Africa/Abidjan", "Abidjan, Dakar, Bamako (UTC)"], ["Africa/Lagos", "Lagos, Cotonou, Douala (UTC+1)"], ["Africa/Casablanca", "Casablanca"], ["Europe/Paris", "Paris"], ["Africa/Kinshasa", "Kinshasa (UTC+1)"], ["Africa/Nairobi", "Nairobi (UTC+3)"]], { aide: "À choisir avant l’ouverture : le jour des tickets en dépend.", section: "Fonctionnement" }),
+  "conservation": pla.nombre("Conserver les tickets", 0, 0, 3650, { section: "Fonctionnement", unite: "jours", aide: "0 : sans limite. Les plus anciens sont effacés définitivement, statistiques comprises." }),
+  "raz": pla.nombre("Heure de remise à zéro de la démonstration", 3, 0, 23, { section: "Fonctionnement", unite: "h" }),
 };
 export type ClePlateforme = keyof typeof PLATEFORME_DEF;
 export type Plateforme = { [K in ClePlateforme]: ValeurDe<(typeof PLATEFORME_DEF)[K]> };
@@ -377,6 +402,7 @@ export function refuser(d: Def, v: unknown): string | null {
       if (typeof v !== "string") return `${nom} : texte attendu.`;
       if (v.length > d.max) return `${nom} dépasse ${d.max} caractères.`;
       if (d.requis && !v.trim()) return `${nom} ne peut pas être vide.`;
+      if (v && d.forme && !FORMES[d.forme][0].test(v)) return `${nom} ${FORMES[d.forme][1]}.`;
       const manque = v && d.vars?.find((x) => !v.includes(`{${x}}`));
       return manque ? `${nom} doit contenir {${manque}}.` : null;
     }
