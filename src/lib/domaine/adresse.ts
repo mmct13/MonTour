@@ -21,7 +21,11 @@ export function horsDeChezElle(chemin: string, org: string) {
   return false;
 }
 
-export function adresseDe(org: string, hote: string | null, https: boolean) {
+/** Vrai si l'hébergeur ne permet pas de sous-domaines : tous les clients partagent la même adresse. */
+export const ADRESSE_UNIQUE = process.env.ADRESSE_UNIQUE === "1";
+
+export function adresseDe(org: string, hote: string | null, https: boolean, unique = ADRESSE_UNIQUE) {
+  if (unique) return `${https ? "https" : "http"}://${hote ?? DOMAINE}`;
   const port = /:\d+$/.exec(hote ?? "")?.[0] ?? "";
   return `${https ? "https" : "http"}://${org}.${DOMAINE}${port}`;
 }

@@ -19,8 +19,11 @@ export function Prevenir({ jeton, cle, abonner, textes: t }: { jeton: string; cl
       if ((await Notification.requestPermission()) !== "granted") return setEtat("refuse");
       const sw = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
-      const abo = (await sw.pushManager.getSubscription())
-        ?? (await sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(cle) }));
+      // Un ancien abonnement, fait avec d'autres clés, ne recevrait plus rien : on le remplace.
+      const ancien = await sw.pushManager.getSubscription();
+      const garde = ancien && String(new Uint8Array(ancien.options.applicationServerKey ?? new ArrayBuffer(0))) === String(octets(cle));
+      if (ancien && !garde) await ancien.unsubscribe();
+      const abo = (garde ? ancien : null) ?? (await sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(cle) }));
       const { endpoint, keys } = abo.toJSON();
       setEtat((await abonner(jeton, { endpoint, p256dh: keys?.p256dh, auth: keys?.auth })) ? "actif" : "erreur");
     } catch {

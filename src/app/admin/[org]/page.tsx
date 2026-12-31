@@ -16,7 +16,7 @@ import { sql } from "@/lib/db.ts";
 import { fuseau } from "@/lib/domaine/horaires.ts";
 import { lirePeriode } from "@/lib/domaine/statistiques.ts";
 import { attenteParSite } from "@/lib/file.ts";
-import { adressePublique } from "@/lib/hote.ts";
+import { pagePublique } from "@/lib/hote.ts";
 import { accueilDe, exiger, peutRegler } from "@/lib/session.ts";
 import { optionsOrganisation } from "@/lib/sites.ts";
 
@@ -29,7 +29,7 @@ export default async function AdminOrganisation({ params, searchParams }: { para
   const u = await exiger("super", "admin");
   const [o] = await sql<Org[]>`select id, slug, nom, type_nom, logo, image_v, demo from organisations where slug = ${(await params).org}`;
   if (!o || !peutRegler(u, o.id)) notFound();
-  const adresse = await adressePublique(o.slug);
+  const adresse = await pagePublique(o.slug);
   const { onglet: demande, periode, groupe, langue } = await searchParams;
   const options = await optionsOrganisation(o.id);
   const onglets = ONGLETS.filter(([, , module]) => !module || options[module]).map(([c, n]): [string, string] => [c, n]);
