@@ -39,7 +39,7 @@ h1, h2, h3 { font-family: var(--font-titre); font-weight: 700; line-height: 1.12
 :focus-visible { outline: 3px solid var(--appel); outline-offset: 2px; }
 ::selection { background: #ffd9b3; color: #0f211a; }
 
-/* Bande tissée : losanges et rayures, dans l'esprit des pagnes baoulé. La signature visuelle de Mon Tour. */
+/* Bande tissée : losanges et rayures, dans l'esprit des pagnes baoulé. La signature visuelle de MonTour. */
 @utility pagne {
   height: 22px;
   background-color: var(--marque);
