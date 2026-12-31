@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+
+@theme {
+  --color-primary: oklch(55% 0.2 250); /* Deep Indigo */
+  --color-secondary: oklch(65% 0.2 160); /* Emerald */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui;
+}
+
+/* Custom Utilities */
+@utility glass-card {
+  @apply backdrop-blur-xl bg-white/10 border border-white/20 shadow-2xl;
+}
+
+@utility text-gradient {
+  @apply bg-clip-text text-transparent bg-linear-to-r from-primary to-secondary;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply antialiased min-h-screen flex flex-col;
+  background-image: 
+    radial-gradient(at 0% 0%, oklch(20% 0.1 250 / 0.15) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, oklch(20% 0.1 160 / 0.15) 0px, transparent 50%);
+  background-attachment: fixed;
+}
+
+/* Smooth Marquee */
+.marquee {
+  @apply overflow-hidden w-full relative;
+  mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+}
+
+.marquee-content {
+  @apply inline-flex animate-[marquee_30s_linear_infinite];
+}
+
+.marquee-content:hover {
+  animation-play-state: paused;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+

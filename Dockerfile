@@ -1,38 +1,22 @@
-# Frontend Dockerfile (Next.js)
-FROM node:20-alpine AS base
-
-# Install dependencies only when needed
-FROM base AS deps
+FROM node:24-alpine AS dependances
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
-# Build the application
-FROM base AS builder
+FROM node:24-alpine AS construction
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=dependances /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-# Production image
-FROM base AS runner
+FROM node:24-alpine
 WORKDIR /app
-
-ENV NODE_ENV=production
-
-# Create non-root user
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
-
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=construction --chown=node:node /app/.next/standalone ./
+COPY --from=construction --chown=node:node /app/.next/static ./.next/static
+COPY --from=construction --chown=node:node /app/public ./public
+USER node
 EXPOSE 3000
-
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
-
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/api/sante || exit 1
 CMD ["node", "server.js"]

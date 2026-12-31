@@ -1,7 +1,8 @@
-node_modules
-.next
 .git
-*.log
-Dockerfile
-docker-compose.yml
+.next
+.claude
 .env*
+node_modules
+archive
+tests
+*.md
