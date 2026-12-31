@@ -14,5 +14,10 @@ export async function lirePlateforme(q: Requete = sql): Promise<Plateforme & { l
 export async function purger() {
   const { conservation } = await lirePlateforme();
   await sql`update tickets set infos = null where infos is not null and jour < jour_local()`;
-  if (conservation) await sql`delete from tickets where jour < jour_local() - ${conservation}::int`;
+  await sql`update rendezvous set appareil = null where appareil is not null and jour < jour_local()`;
+  await sql`delete from abonnements_rdv a using rendezvous r where r.id = a.rendezvous_id and (r.statut <> 'pris' or r.jour < jour_local())`;
+  if (conservation) {
+    await sql`delete from tickets where jour < jour_local() - ${conservation}::int`;
+    await sql`delete from rendezvous where jour < jour_local() - ${conservation}::int`;
+  }
 }
