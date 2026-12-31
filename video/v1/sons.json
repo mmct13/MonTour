@@ -1,0 +1,5 @@
+{
+  "musique": 12.1,
+  "volumeMusique": 0.45,
+  "effets": [["touche", 37.25], ["touche", 38.45], ["touche", 39.5], ["cloche", 31.5, 0.8], ["appel", 43.5, 0.45], ["touche", 52.1]]
+}
