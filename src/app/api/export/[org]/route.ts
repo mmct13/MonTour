@@ -4,7 +4,7 @@ import { intervalle, lirePeriode, versCsv } from "@/lib/domaine/statistiques.ts"
 import { orgImposee } from "@/lib/hote.ts";
 import { peutRegler, utilisateur } from "@/lib/session.ts";
 import { optionsOrganisation, siteParId } from "@/lib/sites.ts";
-import { aujourdhui, detail, parJour } from "@/lib/statistiques.ts";
+import { aujourdhui, detail, parJour, rdvParJour } from "@/lib/statistiques.ts";
 
 const ISSUES: Record<string, string> = { termine: "Terminé", suite: "Étape suivante", transfert: "Réorienté", absent: "Absent" };
 const CANAUX: Record<string, string> = { mobile: "Téléphone", borne: "Borne", accueil: "Accueil" };
@@ -30,6 +30,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ org:
     csv = versCsv(["Date", "Site", "Ticket", "Démarche", "Service", "Guichet", "Pris par", "Prioritaire", "Arrivée", "Appel", "Fin", "Attente (min)", "Au guichet (min)", "Résultat"],
       (await detail(ids, d)).map((l) => [l.jour, l.site, l.numero, l.demarche, l.service, l.guichet, CANAUX[l.canal] ?? l.canal, l.prioritaire ? "Oui" : "Non",
         l.arrivee, l.appel, l.fin, l.attente, l.duree, ISSUES[l.issue] ?? l.issue]));
+  } else if (q.get("quoi") === "rendezvous") {
+    if (!options["module.rendezvous"]) return new Response("Accès refusé.", { status: 403 });
+    csv = versCsv(["Date", "Site", "Rendez-vous pris", "Honorés", "Dont en retard", "Annulés", "Manqués", "Encore attendus"],
+      (await rdvParJour(ids, d)).map((l) => [l.jour, l.site, l.pris, l.honores, l.tard, l.annules, l.manques, l.attendus]));
   } else {
     const blocs = await Promise.all(sites.map(async (s) => (await parJour([s.id], d)).map((j) =>
       [j.jour, s.nom, j.tickets, j.termines, j.annules, j.appels, j.absents, j.attente, j.duree, j.content, j.moyen, j.mecontent])));
