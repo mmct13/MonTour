@@ -1,0 +1,105 @@
+# Mon Tour
+
+**Les files d’attente sans la file.** L’usager voit l’attente avant de partir, prend son ticket sur son téléphone et vient quand son numéro approche. Conçu pour les administrations ivoiriennes, réglable sans toucher au code.
+
+## Essayer
+
+```bash
+docker compose up -d --build
+```
+
+Ouvrez http://localhost:3000. Des établissements **fictifs** (mairie, hôpital, impôts) s’animent tout seuls, et la page de connexion propose des comptes de démonstration.
+
+Pour voir un appel se propager, ouvrez côte à côte un ticket, la console agent et l’écran TV.
+
+## Les espaces
+
+| Adresse | Pour qui | Ce qu’on y fait |
+|---|---|---|
+| `client.montour.ci` | Usagers | Voir l’attente, les pièces à apporter, prendre un ticket |
+| `/ticket/…` | Usagers | Suivre son tour en direct, être alerté à l’appel |
+| `/ecran/…` | Salle d’attente | Numéro appelé, annonce vocale, temps d’attente, QR code |
+| `/agent` | Agents | Appeler, rappeler, recevoir, transférer, faire une pause |
+| `/admin/…` | Responsables, administrateurs | Tout régler |
+| `/super` | Éditeur | Créer des organisations et des types d’établissement |
+
+## Chaque client chez lui
+
+Chaque organisation a son adresse (`clinique.montour.ci`, ou `clinique.localhost:3000` en local). On n’y trouve que ses sites, ses tickets, ses comptes et ses couleurs ; les pages des autres y répondent 404. L’adresse principale ne nomme aucun client. Seul le super-administrateur voit la liste complète.
+
+Les identifiants sont propres à chaque client : deux établissements peuvent avoir un compte `accueil`. Sans sous-domaine (réseau local, adresse IP), on se connecte avec `accueil@clinique`.
+
+## Tout est réglable
+
+**Organisation → Sites → Services → Guichets**
+
+- Un **service** tient une file. Une **démarche** est ce que l’usager vient faire : elle traverse un ou plusieurs services. À l’hôpital, le même ticket passe par l’accueil, la caisse puis la consultation.
+- Vocabulaire, logo, couleur, horaires, jours fériés, priorités, délais, messages et annonce vocale se règlent dans l’interface.
+- Un **nouveau type d’établissement** se crée en réglant un site, puis en l’enregistrant comme modèle.
+
+Les pièces à fournir livrées par défaut sont des exemples : chaque administration doit les valider.
+
+## Installation réelle
+
+```bash
+cp .env.example .env   # DEMO=0, puis choisissez les mots de passe
+docker compose up -d --build
+docker compose logs app   # mot de passe provisoire, si vous n’en avez pas fourni
+```
+
+Réglez `DOMAINE` et prévoyez un DNS et un certificat génériques (`*.montour.ci`). Placez l’application derrière un proxy HTTPS qui transmet `X-Forwarded-Proto` et `Host`. N’activez jamais `DEMO=1` sur une base contenant de vraies organisations.
+
+## Statistiques et avis
+
+Onglet « Statistiques » de chaque organisation et de chaque site : file en direct, attente, heures de pointe, absents, avis, comparaison des sites, export pour Excel.
+Les chiffres sont donnés par service et par guichet, **jamais par agent**, y compris dans l’export. Les avis sont exportés par jour, pas passage par passage.
+La demande d’avis se coupe dans « Règles et messages ».
+
+## Démonstration en ligne
+
+Avec `DEMO=1`, tout est remis à zéro chaque nuit à 3 h (heure d’Abidjan), ou au réveil si le serveur était éteint. Sont effacés : les établissements fictifs et ce qui a été créé avec `super.demo`. Les autres organisations ne sont pas touchées. Le bouton « Remettre à zéro maintenant » est dans l’espace super-administrateur.
+
+## Installer une borne
+
+1. Dans les réglages du site, onglet « Bornes », ajoutez la borne : un code valable 15 minutes s’affiche.
+2. Sur la borne, installez l’imprimante de tickets (papier 80 mm) et définissez-la comme imprimante par défaut.
+3. Ouvrez `https://<client>.montour.ci/borne` dans Chrome et saisissez le code. À faire une seule fois.
+4. Fermez Chrome, puis lancez-le en plein écran, sans fenêtre d’impression :
+
+```
+chrome.exe --kiosk --kiosk-printing https://<client>.montour.ci/borne
+```
+
+« Nouveau code » permet de remplacer l’appareil : l’ancien est déconnecté dès que le nouveau est activé.
+
+## Développer
+
+Node 24 ou plus, et Docker pour la base.
+
+```bash
+npm install
+npm run base                     # PostgreSQL sur le port 5433
+echo "DEMO=1" > .env.local
+npm run dev
+npm test                         # tests sur une base PostgreSQL jetable
+```
+
+## Comment ça marche
+
+- **Next.js** et **PostgreSQL**, rien d’autre. Les migrations se jouent au démarrage.
+- **Temps réel** : chaque mouvement émet un `NOTIFY` PostgreSQL, relayé aux écrans par Server-Sent Events.
+- **Attente estimée** : la file est déroulée sur les guichets réellement ouverts, avec la durée médiane des derniers passages.
+- **Priorités** : elles avancent l’heure d’arrivée d’un nombre de minutes. Personne n’est bloqué indéfiniment.
+- **Vie privée** : ni nom, ni téléphone. Seul un cookie technique évite les tickets en double.
+- **Notifications** : clés créées au premier démarrage et gardées en base. L’adresse du téléphone est effacée une fois le ticket clos.
+- **Sécurité** : mots de passe hachés (scrypt), sessions révocables, droits vérifiés sur chaque action, journal des réglages.
+
+## Limites actuelles
+
+- Suivre son tour demande une connexion Internet. Sans notification activée, la page doit rester ouverte pour sonner.
+- Les notifications exigent HTTPS (ou `localhost`). Sur iPhone, il faut d’abord ajouter la page à l’écran d’accueil.
+- L’impression n’a pas encore été essayée sur une vraie imprimante thermique.
+- L’annonce vocale utilise la voix française du navigateur.
+- À venir : rendez-vous, SMS/USSD, annonces en langues nationales, mode hors ligne.
+
+L’ancienne version (Q-Serve) est conservée dans `archive/v1`.
