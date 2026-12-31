@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const VUES: Record<string, { nom: string; l: number; h: number }> = {
   accueil: { nom: "Accueil", l: 390, h: 780 }, demarche: { nom: "Démarche", l: 390, h: 780 }, ticket: { nom: "Ticket", l: 390, h: 780 },
   appel: { nom: "Appel", l: 390, h: 780 }, avis: { nom: "Fin de visite", l: 390, h: 780 }, borne: { nom: "Borne", l: 900, h: 1200 },
+  creneaux: { nom: "Choix du créneau", l: 390, h: 780 }, rendezvous: { nom: "Rendez-vous", l: 390, h: 780 }, papierrdv: { nom: "Papier", l: 340, h: 640 },
   papier: { nom: "Papier", l: 340, h: 640 }, ecran: { nom: "Écran TV", l: 1280, h: 720 },
 };
 

@@ -9,6 +9,8 @@ import { signaler, sql } from "@/lib/db.ts";
 import { enDemo, remettreAZero, SUPER_DEMO } from "@/lib/demo.ts";
 import { verifierHoraires, type Horaires } from "@/lib/domaine/horaires.ts";
 import { Refus, siteParId } from "@/lib/file.ts";
+import { rdvSurFermeture } from "@/lib/rendezvous.ts";
+import { pluriel } from "@/lib/domaine/texte.ts";
 import { optionsOrganisation } from "@/lib/sites.ts";
 import { CLES_TEXTE } from "@/lib/voix.ts";
 import { adressePublique } from "@/lib/hote.ts";
@@ -59,8 +61,8 @@ function lireJson<T>(f: FormData, nom: string, defaut: T): T {
     return defaut;
   }
 }
-function lireHoraires(f: FormData): Horaires {
-  const h = verifierHoraires(lireJson<unknown>(f, "horaires", {}));
+function lireHoraires(f: FormData, nom = "horaires"): Horaires {
+  const h = verifierHoraires(lireJson<unknown>(f, nom, {}));
   if (typeof h === "string") throw new Refus(h);
   return h;
 }
@@ -123,11 +125,12 @@ export async function enregistrerService(_: Retour, f: FormData) {
     if (!/^[A-Z]$/.test(lettre)) throw new Refus("La lettre doit être comprise entre A et Z.");
     const duree = entier(f, "duree", "Durée moyenne", 1, 240);
     const id = ident(f, "id");
+    const places = String(f.get("rdv_places") ?? "").trim() ? entier(f, "rdv_places", "Rendez-vous par créneau", 0, 500) : null;
     if (id) {
-      await sql`update services set nom = ${nom}, lettre = ${lettre}, duree_min = ${duree}, actif = ${coche(f, "actif")}
+      await sql`update services set nom = ${nom}, lettre = ${lettre}, duree_min = ${duree}, rdv_places = ${places}, actif = ${coche(f, "actif")}
         where id = ${id} and site_id = ${site.id}`;
     } else {
-      await sql`insert into services (site_id, nom, lettre, duree_min) values (${site.id}, ${nom}, ${lettre}, ${duree})`;
+      await sql`insert into services (site_id, nom, lettre, duree_min, rdv_places) values (${site.id}, ${nom}, ${lettre}, ${duree}, ${places})`;
     }
     await tracer(u, site.organisation_id, `${site.nom} : service « ${nom} » ${id ? "modifié" : "ajouté"}`);
     await signaler(sql, site.id);
@@ -153,10 +156,10 @@ export async function enregistrerDemarche(_: Retour, f: FormData) {
     const id = ident(f, "id");
     if (id) {
       await sql`update demarches set nom = ${nom}, description = ${description}, pieces = ${json(pieces)}, etapes = ${etapes}, icone = ${icone}, prix = ${prix},
-        champs = ${json(champs)}, horaires = ${horaires}, borne = ${coche(f, "borne")}, limite_jour = ${limite}, actif = ${coche(f, "actif")} where id = ${id} and site_id = ${site.id}`;
+        champs = ${json(champs)}, horaires = ${horaires}, borne = ${coche(f, "borne")}, rdv = ${coche(f, "rdv")}, limite_jour = ${limite}, actif = ${coche(f, "actif")} where id = ${id} and site_id = ${site.id}`;
     } else {
-      await sql`insert into demarches (site_id, nom, description, pieces, etapes, limite_jour, icone, prix, champs, horaires, borne, rang)
-        values (${site.id}, ${nom}, ${description}, ${json(pieces)}, ${etapes}, ${limite}, ${icone}, ${prix}, ${json(champs)}, ${horaires}, ${coche(f, "borne")},
+      await sql`insert into demarches (site_id, nom, description, pieces, etapes, limite_jour, icone, prix, champs, horaires, borne, rdv, rang)
+        values (${site.id}, ${nom}, ${description}, ${json(pieces)}, ${etapes}, ${limite}, ${icone}, ${prix}, ${json(champs)}, ${horaires}, ${coche(f, "borne")}, ${coche(f, "rdv")},
           (select coalesce(max(rang), 0) + 1 from demarches where site_id = ${site.id}))`;
     }
     await tracer(u, site.organisation_id, `${site.nom} : démarche « ${nom} » ${id ? "modifiée" : "ajoutée"}`);
@@ -189,11 +192,14 @@ export async function enregistrerSite(_: Retour, f: FormData) {
       return iso;
     });
     const actif = u.role === "responsable" ? site.actif : coche(f, "actif");
-    await sql`update sites set nom = ${nom}, adresse = ${adresse}, horaires = ${json(horaires)}, fermetures = ${json([...new Set(fermetures)].sort())},
+    // Module fermé : les heures déjà choisies sont gardées.
+    const rdv = !site.o["module.rendezvous"] ? site.rdv_horaires : f.has("rdv_horaires") ? lireHoraires(f, "rdv_horaires") : null;
+    await sql`update sites set nom = ${nom}, adresse = ${adresse}, horaires = ${json(horaires)}, rdv_horaires = ${rdv ? json(rdv) : null}, fermetures = ${json([...new Set(fermetures)].sort())},
       actif = ${actif} where id = ${site.id}`;
     await tracer(u, site.organisation_id, `Site « ${nom} » : informations et horaires modifiés`);
     await signaler(sql, site.id);
-    return "Site enregistré.";
+    const n = await rdvSurFermeture((await siteParId(site.id))!);
+    return n ? `Site enregistré. Attention : ${pluriel(n, "rendez-vous déjà pris tombe", "rendez-vous déjà pris tombent")} un jour de fermeture. La page de chaque rendez-vous invite à choisir un autre créneau.` : "Site enregistré.";
   });
 }
 
