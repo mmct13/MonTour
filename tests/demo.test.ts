@@ -38,6 +38,30 @@ test("la démonstration a un passé crédible", async () => {
   assert.equal((await sql`select 1 from passages where fin_a < debut_a or appele_a < entre_a`).length, 0);
 });
 
+test("les rendez-vous de la démonstration sont crédibles, et ceux des visiteurs restent à eux", async () => {
+  const [m] = await sql<{ id: number }[]>`select s.id from sites s join organisations o on o.id = s.organisation_id where o.slug = 'mairie-des-lagunes' order by s.id limit 1`;
+  const jour = await st.aujourdhui();
+  const r = await st.resumerRdv([m!.id], intervalle(lirePeriode("90"), jour));
+  assert.equal(r.pris, r.honores + r.annules + r.manques);
+  assert.ok(r.pris > 200 && r.honores / r.pris > 0.7 && r.manques > 0 && r.annules > 0, JSON.stringify(r));
+  const lignes = await st.rdvParJour([m!.id], intervalle(lirePeriode("90"), jour));
+  assert.equal(lignes.reduce((n, x) => n + x.honores, 0), r.honores);
+  // La mairie ferme le week-end et les jours fériés.
+  assert.equal((await sql`select 1 from rendezvous where site_id = ${m!.id} and extract(isodow from jour) > 5`).length, 0);
+  assert.equal((await sql`select 1 from rendezvous where to_char(jour, 'MM-DD') in ('08-07', '11-15', '12-25', '01-01')`).length, 0);
+
+  for (let i = 0; i < 4; i++) await demo.animerRdv(m!.id);
+  assert.ok((await sql`select 1 from rendezvous where site_id = ${m!.id} and prevu_a > now()`).length >= 8);
+  // Un rendez-vous de visiteur, à l'heure pile : la démonstration ne le fait pas arriver à sa place.
+  await sql`update rendezvous set appareil = 'tel', jour = jour_local(), prevu_a = now() where site_id = ${m!.id} and statut = 'pris' and prevu_a > now()`;
+  for (let i = 0; i < 60; i++) await demo.animerRdv(m!.id);
+  assert.equal((await sql`select 1 from rendezvous where appareil = 'tel' and statut <> 'pris'`).length, 0);
+
+  const [i] = await sql<{ id: number }[]>`select s.id from sites s join organisations o on o.id = s.organisation_id where o.slug like 'centre-des-impots%'`;
+  await demo.animerRdv(i!.id);
+  assert.equal((await sql`select 1 from rendezvous where site_id = ${i!.id}`).length, 0);
+});
+
 test("chaque service de l'historique passe par un guichet plausible", async () => {
   const { repartir } = await import("../src/lib/historique.ts");
   const nommer = (l: string[]) => l.map((nom, i) => ({ id: i + 1, nom }));
