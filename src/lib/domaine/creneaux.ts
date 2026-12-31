@@ -77,7 +77,7 @@ function plier(ligne: string) {
 
 export function fichierAgenda(e: { uid: string; debut: Date; minutes: number; titre: string; lieu: string; texte: string; lien: string; rappel: number }) {
   return [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mon Tour//Rendez-vous//FR", "METHOD:PUBLISH", "BEGIN:VEVENT",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MonTour//Rendez-vous//FR", "METHOD:PUBLISH", "BEGIN:VEVENT",
     `UID:${e.uid}`, `DTSTAMP:${instant(new Date())}`, `DTSTART:${instant(e.debut)}`, `DTEND:${instant(new Date(e.debut.getTime() + e.minutes * 60_000))}`,
     `SUMMARY:${ics(e.titre)}`, `LOCATION:${ics(e.lieu)}`, `DESCRIPTION:${ics(e.texte)}`, `URL:${e.lien}`,
     ...(e.rappel ? ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${ics(e.titre)}`, `TRIGGER:-PT${e.rappel}H`, "END:VALARM"] : []),
