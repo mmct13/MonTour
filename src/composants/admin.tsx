@@ -1,3 +1,5 @@
+import { deplacer } from "@/app/actions-admin.ts";
+import { Envoyer, Formulaire } from "./formulaire.tsx";
 import { Volet } from "./volet.tsx";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -69,5 +71,19 @@ export function Ajout({ titre, ouvert, children }: { titre: string; ouvert?: boo
       <summary className="cursor-pointer px-5 py-4 font-bold hover:bg-fond">{titre}</summary>
       <div className="border-t border-trait px-5 py-5">{children}</div>
     </Volet>
+  );
+}
+
+/** Une ligne de liste avec ses flèches d'ordre. */
+export function Rangee({ site, quoi, id, premier, dernier, children }: { site: number; quoi: "demarches" | "guichets"; id: number; premier: boolean; dernier: boolean; children: ReactNode }) {
+  return (
+    <li className="flex items-start">
+      <Formulaire action={deplacer} className="flex shrink-0 flex-col py-2 pl-2 sm:flex-row sm:py-3 sm:pl-3">
+        <input type="hidden" name="site" value={site} /><input type="hidden" name="quoi" value={quoi} /><input type="hidden" name="id" value={id} />
+        <Envoyer className="size-11 cursor-pointer rounded-md text-xl hover:bg-fond disabled:opacity-30" name="sens" value="haut" disabled={premier} titre="Monter">↑</Envoyer>
+        <Envoyer className="size-11 cursor-pointer rounded-md text-xl hover:bg-fond disabled:opacity-30" name="sens" value="bas" disabled={dernier} titre="Descendre">↓</Envoyer>
+      </Formulaire>
+      <div className="min-w-0 flex-1">{children}</div>
+    </li>
   );
 }

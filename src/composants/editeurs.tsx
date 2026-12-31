@@ -29,26 +29,6 @@ export function EditeurEtapes({ services, depart }: { services: { id: number; no
   );
 }
 
-export function EditeurPriorites({ depart }: { depart: { libelle: string; avance: number }[] }) {
-  const [lignes, setLignes] = useState(() => depart.map((p, i) => ({ ...p, n: i })));
-  return (
-    <fieldset>
-      <legend className="font-titre text-2xl font-bold">Priorités</legend>
-      <p className="text-gris">Chaque priorité fait gagner un nombre de minutes sur l’heure d’arrivée. Les autres avancent quand même.</p>
-      <ul className="mt-3 space-y-3">
-        {lignes.map((l) => (
-          <li key={l.n} className="flex flex-wrap items-end gap-3">
-            <label className="min-w-60 flex-1 text-base">Qui<input name="p_libelle" defaultValue={l.libelle} maxLength={80} className="champ mt-1" /></label>
-            <label className="w-36 text-base">Minutes gagnées<input name="p_avance" type="number" min={1} max={240} defaultValue={l.avance} className="champ mt-1" /></label>
-            <button type="button" className="btn btn-clair" onClick={() => setLignes((x) => x.filter((y) => y.n !== l.n))}>Retirer</button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="btn btn-clair mt-3" onClick={() => setLignes((x) => [...x, { libelle: "", avance: 30, n: Math.max(-1, ...x.map((y) => y.n)) + 1 }])}>Ajouter une priorité</button>
-    </fieldset>
-  );
-}
-
 /** Rôle, site et services d'un membre : les choix proposés dépendent les uns des autres. */
 export function EditeurRole({ roles, sites, depart }: {
   roles: [string, string][]; sites: { id: number; nom: string; services: { id: number; nom: string }[] }[];
