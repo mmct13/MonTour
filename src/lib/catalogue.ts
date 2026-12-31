@@ -316,7 +316,7 @@ const DEFINITIONS = {
   "apparence.couleur": app.couleur("Couleur principale", "#00664a", { aide: "Le texte passe en noir ou en blanc pour rester lisible." }),
   "apparence.accent": app.couleur("Couleur des appels", "#ff8a1f", { aide: "Fond de l’écran quand un numéro est appelé." }),
   "apparence.motif": app.choix("Bande décorative", "tisse", [["tisse", "Motif tissé"], ["uni", "Bande unie"], ["aucun", "Aucune"]]),
-  "apparence.police": app.choix("Écriture", "atkinson", [["atkinson", "Atkinson, dessinée pour les malvoyants"], ["noto", "Noto Sans, adaptée aux langues africaines"], ["systeme", "Celle de l’appareil"]]),
+  "apparence.police": app.choix("Écriture", "montour", [["montour", "Sansation et Kumbh Sans, celles de MonTour"], ["kumbh", "Kumbh Sans partout"], ["sansation", "Sansation partout"], ["atkinson", "Atkinson, dessinée pour les malvoyants"], ["noto", "Noto Sans, adaptée aux langues africaines"], ["systeme", "Celle de l’appareil"]]),
 
   "stats.periodes": sta.nombres("Périodes proposées, en jours", [7, 30, 90], 1, 366, 5, { aide: "Séparées par des virgules. « Aujourd’hui » est toujours proposé." }),
   "stats.objectif": sta.nombre("Objectif d’attente", 0, 0, 240, { unite: "minutes", aide: "Affiche la part des personnes reçues à temps. 0 : pas d’objectif." }),

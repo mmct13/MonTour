@@ -2,8 +2,11 @@
 @source not "../../archive";
 
 @theme {
-  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
-  --font-titre: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next Variable", sans-serif;
+  /* Sansation pour les titres et les numéros, Kumbh Sans pour les textes. Aucune n'a ɛ, ɔ ni ɲ : Noto Sans prend le relais pour ces lettres. */
+  --font-sans: var(--police-kumbh), "Noto Sans Variable", system-ui, sans-serif;
+  --font-titre: var(--police-sansation), "Noto Sans Variable", system-ui, sans-serif;
+  /* Kumbh Sans est fine : un peu plus de graisse pour rester lisible de loin. */
+  --font-weight-normal: 450;
   --color-encre: #0f211a;
   --color-gris: #4b5b54;
   --color-trait: #d3ddd8;
@@ -32,6 +35,7 @@
 body {
   @apply bg-fond text-encre font-sans antialiased min-h-dvh;
   font-size: 1.125rem;
+  font-weight: var(--font-weight-normal);
   line-height: 1.5;
 }
 
