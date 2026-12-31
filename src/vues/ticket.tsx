@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { annuler, reprendre } from "@/app/actions-usager.ts";
+import { abonnerTicket, annuler, reprendre } from "@/app/actions-usager.ts";
 import { Avis } from "@/composants/avis.tsx";
 import { Habillage, PiedPublic } from "@/composants/base.tsx";
 import { Envoyer, Formulaire } from "@/composants/formulaire.tsx";
@@ -53,6 +53,7 @@ export function VueTicket({ t, v, avant, minutes, cle, langue }: { t: TicketPubl
         <div className="ticket-papier px-6 py-10 text-center">
           <p className="text-xl font-bold">{v.d(t.demarche)}</p>
           <p className={`numero mt-4 text-[clamp(4.5rem,25vw,9rem)] ${vivant ? "text-marque-texte" : "text-gris"}`}>{t.numero}</p>
+          {t.rdv_a && <p className="mt-3 text-xl font-bold">{v.t("rdv.mention", { heure: v.heure(heureLocale(t.rdv_a)) })}</p>}
           <p className="mt-3 text-gris">{v.t("ticket.pris", { heure: heureLocale(t.cree_a) })}{t.priorite && <span className="block">{v.t("ticket.prioritaire", { priorite: v.d(t.priorite) })}</span>}</p>
           <div className="my-7 border-t-2 border-dashed border-trait" />
           <div aria-live="polite">{message}</div>
@@ -73,7 +74,7 @@ export function VueTicket({ t, v, avant, minutes, cle, langue }: { t: TicketPubl
           )}
         </div>
         {attend && cle && (
-          <div className="mt-5"><Prevenir jeton={t.jeton} cle={cle} textes={{
+          <div className="mt-5"><Prevenir jeton={t.jeton} cle={cle} abonner={abonnerTicket} textes={{
             bouton: v.t("notif.bouton"), sous: v.t("notif.sousBouton"), actif: v.t("notif.actif"), refus: v.t("notif.refus"), erreur: v.t("notif.erreur"), iphone: v.t("notif.iphone"),
           }} /></div>
         )}

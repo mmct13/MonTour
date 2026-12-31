@@ -1,5 +1,9 @@
 import { json } from "./admin.ts";
 import { sql } from "./db.ts";
+import { creneauxDuJour } from "./domaine/creneaux.ts";
+import { estFerme } from "./domaine/horaires.ts";
+import { fermeturesDe } from "./file.ts";
+import { siteParId } from "./sites.ts";
 
 /** Trois mois d'activité inventée, pour que les statistiques de démonstration aient quelque chose à montrer. */
 
@@ -30,11 +34,33 @@ export function repartir(services: Nomme[], guichets: Nomme[]) {
   return lieux;
 }
 
+/** Rendez-vous passés : de plus en plus nombreux, quelques-uns annulés, en retard ou manqués. */
+export async function inventerRdv(siteId: number, jours = 180) {
+  const s = (await siteParId(siteId))!;
+  const demarches = await sql<{ id: number }[]>`select id from demarches where site_id = ${siteId} and actif and rdv order by id`;
+  if (!demarches.length) return;
+  const l: object[] = [], minuit = new Date().setUTCHours(0, 0, 0, 0);
+  for (let j = jours; j >= 1; j--) {
+    const jour = new Date(minuit - j * 86_400_000).toISOString().slice(0, 10);
+    const heures = creneauxDuJour(jour, { site: s.horaires, rdv: s.rdv_horaires, demarche: null, fermetures: fermeturesDe(s), duree: s.o["rdv.duree"] });
+    if (!heures.length) continue;
+    for (let i = Math.round(entre(4, 8) * (1.6 - j / jours)); i > 0; i--) {
+      const x = Math.random();
+      l.push({ demarche: auHasard(demarches).id, code: String(Math.floor(Math.random() * 1e6)).padStart(6, "0"), jour, heure: auHasard(heures),
+        statut: x < 0.08 ? "annule" : x < 0.17 ? "pris" : "arrive", tard: x > 0.94, canal: Math.random() < 0.8 ? "mobile" : "accueil" });
+    }
+  }
+  await sql`insert into rendezvous (site_id, demarche_id, code, jour, heure, prevu_a, statut, tard, canal, cree_a)
+    select ${siteId}, x.demarche, x.code, x.jour, x.heure, (x.jour + x.heure::time) at time zone fuseau(), x.statut, x.tard, x.canal, x.jour - interval '3 days'
+    from jsonb_to_recordset(${json(l)}) as x(demarche int, code text, jour date, heure text, statut text, tard boolean, canal text)`;
+}
+
 export async function inventerHistorique(siteId: number, jours = 180) {
   const services = await sql<{ id: number; nom: string; lettre: string; duree_min: number }[]>`select id, nom, lettre, duree_min from services where site_id = ${siteId} order by lettre`;
   const demarches = await sql<{ id: number; etapes: number[] }[]>`select id, etapes from demarches where site_id = ${siteId} and actif order by id`;
   const guichets = await sql<{ id: number; nom: string }[]>`select id, nom from guichets where site_id = ${siteId} order by id`;
   if (!demarches.length || !guichets.length) return;
+  const fermetures = fermeturesDe((await siteParId(siteId))!);
   const service = new Map(services.map((s) => [s.id, s]));
   const lieux = repartir(services, guichets);
   const base = entre(32, 58);
@@ -46,6 +72,7 @@ export async function inventerHistorique(siteId: number, jours = 180) {
     const semaine = new Date(debut).getUTCDay();
     if (semaine === 0 || semaine === 6) continue;
     const jour = new Date(debut).toISOString().slice(0, 10);
+    if (estFerme(fermetures, jour)) continue;
     const n = Math.round(base * [0, 1.35, 1.05, 1, 0.95, 0.8][semaine]! * entre(0.85, 1.15));
     // L'attente baisse doucement au fil des semaines, comme on l'espère après l'installation.
     const progres = 0.75 + 0.5 * (j / jours);

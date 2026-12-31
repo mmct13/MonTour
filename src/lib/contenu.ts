@@ -11,7 +11,11 @@ export function verifierContenu(v: unknown): Contenu | string {
   const horaires = verifierHoraires(c.horaires ?? {});
   if (typeof horaires === "string") return horaires;
 
-  const services = liste(c.services).map((s) => ({ nom: texte(s.nom), lettre: texte(s.lettre).toUpperCase(), duree: Number(s.duree) }));
+  const rdvHoraires = c.rdvHoraires ? verifierHoraires(c.rdvHoraires) : null;
+  if (typeof rdvHoraires === "string") return `Rendez-vous, ${rdvHoraires}`;
+
+  const services = liste(c.services).map((s) => ({ nom: texte(s.nom), lettre: texte(s.lettre).toUpperCase(), duree: Number(s.duree),
+    rdv: Number.isInteger(s.rdv) && (s.rdv as number) >= 0 && (s.rdv as number) <= 500 ? (s.rdv as number) : null }));
   for (const s of services) {
     if (!s.nom || s.nom.length > 60) return "Chaque service a un nom de 60 caractères au maximum.";
     if (!/^[A-Z]$/.test(s.lettre)) return `Service « ${s.nom} » : choisissez une lettre entre A et Z.`;
@@ -32,7 +36,7 @@ export function verifierContenu(v: unknown): Contenu | string {
     if (typeof propres === "string") return `Démarche « ${nom} » : ${propres}`;
     const limite = Number.isInteger(d.limite) && (d.limite as number) > 0 ? (d.limite as number) : null;
     demarches.push({
-      nom, description, pieces, etapes, icone, prix, horaires: propres, limite, borne: d.borne !== false,
+      nom, description, pieces, etapes, icone, prix, horaires: propres, limite, borne: d.borne !== false, rdv: d.rdv !== false,
       champs: liste(d.champs).slice(0, 5).map((x) => ({ libelle: texte(x.libelle).slice(0, 60), requis: x.requis === true })).filter((x) => x.libelle),
     });
   }
@@ -40,5 +44,5 @@ export function verifierContenu(v: unknown): Contenu | string {
   if (guichets.some((g) => g.length > 30)) return "Un nom de guichet dépasse 30 caractères.";
   if (new Set(guichets).size !== guichets.length) return "Deux guichets ont le même nom.";
   if (services.length > 26 || demarches.length > 100 || guichets.length > 200) return "Ce type contient trop d’éléments.";
-  return { horaires, services, demarches, guichets };
+  return { horaires, rdvHoraires, services, demarches, guichets };
 }

@@ -6,7 +6,8 @@ import type { Retour } from "@/composants/formulaire.tsx";
 import { activerBorne, activerBorneDemo, borneDuJeton } from "@/lib/bornes.ts";
 import { enDemo } from "@/lib/demo.ts";
 import { sql } from "@/lib/db.ts";
-import { lireTicket, prendreTicket, Refus } from "@/lib/file.ts";
+import { lireTicket, prendreTicket, Refus, siteParId } from "@/lib/file.ts";
+import { arriver, trouverRdv } from "@/lib/rendezvous.ts";
 import { orgImposee } from "@/lib/hote.ts";
 import { enHttps } from "@/lib/session.ts";
 
@@ -28,6 +29,20 @@ export async function activer(_: Retour, f: FormData): Promise<Retour> {
 }
 
 export type TicketBorne = { jeton: string; numero: string } | { erreur: string };
+
+/** Une personne en rendez-vous confirme son arrivée avec son code, ou en passant son QR code devant une douchette. */
+export async function arriverALaBorne(code: string, langue: number | null): Promise<TicketBorne> {
+  const b = await borneDuJeton((await cookies()).get(COOKIE)?.value);
+  const s = b && (await siteParId(b.site_id));
+  if (!s) return { erreur: "Cette borne n’est plus activée. Adressez-vous à l’accueil." };
+  try {
+    const jeton = await arriver(await trouverRdv(s, String(code).slice(0, 200), `borne:${b.id}`, Number.isSafeInteger(langue) ? langue : null), { canal: "borne" });
+    return { jeton, numero: (await lireTicket(jeton))!.numero };
+  } catch (e) {
+    if (e instanceof Refus) return { erreur: e.message };
+    throw e;
+  }
+}
 
 export async function prendreALaBorne(demarche: number, priorite: string | null, langue: number | null): Promise<TicketBorne> {
   const b = await borneDuJeton((await cookies()).get(COOKIE)?.value);

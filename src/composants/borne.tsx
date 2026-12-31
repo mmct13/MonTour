@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { prendreALaBorne } from "@/app/actions-borne.ts";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { arriverALaBorne, prendreALaBorne, type TicketBorne } from "@/app/actions-borne.ts";
 import { epeler } from "@/lib/domaine/texte.ts";
 import { ImpressionCachee } from "./impression.tsx";
 
@@ -9,12 +9,13 @@ type Demarche = { id: number; nom: string; description: string; attente: string 
 /** Tout ce que la borne dit dans une langue. */
 export type VueLangue = {
   id: number | null; nom: string; code: string; ferme: string | null; message: string; demarches: Demarche[]; priorites: { cle: string; libelle: string }[];
-  textes: Record<"question" | "vide" | "priorite" | "ecouter" | "touchez" | "numero" | "prenez" | "dit" | "merci" | "retour" | "instant" | "erreur" | "recommencer" | "fermee", string>;
+  textes: Record<"question" | "vide" | "priorite" | "ecouter" | "touchez" | "numero" | "prenez" | "dit" | "merci" | "retour" | "instant" | "erreur" | "recommencer" | "fermee" | "rdv" | "saisir" | "valider" | "effacer", string>;
 };
-export type ReglesBorne = { voix: boolean; vitesse: number; apresTicket: number; inactif: number; imprimer: boolean };
+export type ReglesBorne = { voix: boolean; vitesse: number; apresTicket: number; inactif: number; imprimer: boolean; rdv: boolean };
 type Etape =
   | { nom: "demarche" }
   | { nom: "priorite"; demarche: Demarche }
+  | { nom: "code" }
   | { nom: "envoi" }
   | { nom: "ticket"; jeton: string; numero: string }
   | { nom: "erreur"; texte: string };
@@ -51,16 +52,19 @@ export function Borne({ langues, regles }: { langues: VueLangue[]; regles: Regle
     return () => { clearTimeout(m); window.removeEventListener("pointerdown", prolonger); };
   }, [etape, choisie, recommencer, regles.apresTicket, regles.inactif]);
 
-  const prendre = async (demarche: Demarche, priorite: string | null) => {
+  const delivrer = async (demande: Promise<TicketBorne>) => {
     setEtape({ nom: "envoi" });
-    const r = await prendreALaBorne(demarche.id, priorite, l.id).catch(() => ({ erreur: "La connexion est interrompue. Adressez-vous à l’accueil." }));
+    const r = await demande.catch(() => ({ erreur: "La connexion est interrompue. Adressez-vous à l’accueil." }));
     if ("erreur" in r) return setEtape({ nom: "erreur", texte: r.erreur });
     setEtape({ nom: "ticket", ...r });
     if (parle) dire([t.dit.replace("{numero}", epeler(r.numero)), t.prenez]);
   };
+  const prendre = (d: Demarche, priorite: string | null) => delivrer(prendreALaBorne(d.id, priorite, l.id));
   const choisir = (d: Demarche) => (priorites.length ? setEtape({ nom: "priorite", demarche: d }) : void prendre(d, null));
 
-  if (l.ferme) return <Centre titre={l.ferme} texte={t.fermee} />;
+  const boutonRdv = regles.rdv && <button className="btn btn-clair btn-grand min-h-20 text-2xl" onClick={() => setEtape({ nom: "code" })}>{t.rdv}</button>;
+
+  if (etape.nom === "code") return <SaisieCode textes={t} retour={recommencer} valider={(code) => void delivrer(arriverALaBorne(code, l.id))} />;
   if (etape.nom === "envoi") return <Centre titre={t.instant} />;
   if (etape.nom === "erreur") return <Centre titre={t.erreur} texte={etape.texte}><button className="btn btn-grand mt-10" onClick={recommencer}>{t.recommencer}</button></Centre>;
   if (etape.nom === "ticket") return (
@@ -72,8 +76,11 @@ export function Borne({ langues, regles }: { langues: VueLangue[]; regles: Regle
     </Centre>
   );
 
+  // Un rendez-vous à l'ouverture peut se présenter avant que les tickets soient distribués.
+  if (l.ferme) return <Centre titre={l.ferme} texte={t.fermee}>{boutonRdv && <div className="mt-12">{boutonRdv}</div>}</Centre>;
+
   const ecouter = () => dire(etape.nom === "demarche"
-    ? [l.message, t.question, t.touchez, ...demarches.map((d) => `${d.nom}. ${d.description}`)]
+    ? [l.message, t.question, t.touchez, ...demarches.map((d) => `${d.nom}. ${d.description}`), regles.rdv ? t.rdv : ""]
     : [t.priorite, ...priorites.map((p) => p.libelle)]);
 
   return (
@@ -110,15 +117,16 @@ export function Borne({ langues, regles }: { langues: VueLangue[]; regles: Regle
           </>
         )}
       </main>
-      {(parle || etape.nom === "priorite" || langues.length > 1) && (
+      {(parle || etape.nom === "priorite" || langues.length > 1 || regles.rdv) && (
         <footer className="shrink-0 space-y-4 border-t border-trait bg-white px-6 py-4 sm:px-10">
           {langues.length > 1 && etape.nom === "demarche" && (
             <div className="flex flex-wrap gap-3">
               {langues.map((x) => <button key={x.id ?? 0} lang={x.code || undefined} aria-pressed={x === l} onClick={() => setChoisie(x.id)} className={`btn min-h-16 px-7 text-xl ${x === l ? "" : "btn-clair"}`}>{x.nom}</button>)}
             </div>
           )}
-          {(parle || etape.nom === "priorite") && (
+          {(parle || etape.nom === "priorite" || regles.rdv) && (
             <div className="flex gap-4">
+              {etape.nom === "demarche" && boutonRdv}
               {parle && <button className="btn btn-clair btn-grand" onClick={ecouter}>{t.ecouter}</button>}
               {etape.nom === "priorite" && <button className="btn btn-clair btn-grand" onClick={recommencer}>{t.retour}</button>}
             </div>
@@ -126,6 +134,40 @@ export function Borne({ langues, regles }: { langues: VueLangue[]; regles: Regle
         </footer>
       )}
     </>
+  );
+}
+
+function SaisieCode({ textes: t, valider, retour }: { textes: VueLangue["textes"]; valider: (code: string) => void; retour: () => void }) {
+  const [code, setCode] = useState("");
+  const lu = useRef("");
+  // Une douchette tape le contenu du QR code comme un clavier, puis Entrée.
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && lu.current.length >= 6) { e.preventDefault(); valider(lu.current); }
+      else if (e.key === "Backspace") { lu.current = lu.current.slice(0, -1); setCode((c) => c.slice(0, -1)); }
+      else if (e.key.length === 1) {
+        lu.current += e.key;
+        if (/^\d{1,6}$/.test(lu.current)) setCode(lu.current);
+      }
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [valider]);
+  const chiffre = "numero min-h-20 cursor-pointer rounded-xl border-2 border-marque bg-white text-4xl active:bg-marque active:text-sur-marque";
+  return (
+    <main className="min-h-0 flex-1 overflow-y-auto px-6 py-7">
+      <div className="mx-auto max-w-xl text-center">
+        <h1 className="text-4xl sm:text-5xl">{t.saisir}</h1>
+        <p aria-live="polite" className="numero mt-7 text-7xl tracking-normal">{Array.from({ length: 6 }, (_, i) => <span key={i} className={`inline-block w-[1ch] ${i === 3 ? "ml-[0.35em]" : ""} ${code[i] ? "" : "text-trait"}`}>{code[i] ?? "–"}</span>)}</p>
+        <div className="mt-8 grid grid-cols-3 gap-3">
+          {[..."123456789"].map((c) => <button key={c} className={chiffre} onClick={() => setCode((x) => (x + c).slice(0, 6))}>{c}</button>)}
+          <button className="btn btn-clair min-h-20 text-2xl" onClick={() => setCode((x) => x.slice(0, -1))}>{t.effacer}</button>
+          <button className={chiffre} onClick={() => setCode((x) => `${x}0`.slice(0, 6))}>0</button>
+          <button className="btn min-h-20 text-2xl" disabled={code.length < 6} onClick={() => valider(code)}>{t.valider}</button>
+        </div>
+        <button className="btn btn-clair btn-grand mt-6" onClick={retour}>{t.retour}</button>
+      </div>
+    </main>
   );
 }
 

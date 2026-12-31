@@ -18,6 +18,7 @@ Pour voir un appel se propager, ouvrez côte à côte un ticket, la console agen
 |---|---|---|
 | `client.montour.ci` | Usagers | Voir l’attente, les pièces à apporter, prendre un ticket |
 | `/ticket/…` | Usagers | Suivre son tour en direct, être alerté à l’appel |
+| `/rendez-vous/…` | Usagers | Retrouver son rendez-vous, le déplacer, l’annuler, confirmer son arrivée |
 | `/ecran/…` | Salle d’attente | Numéro appelé, annonce vocale, temps d’attente, QR code |
 | `/agent` | Agents | Appeler, rappeler, recevoir, transférer, faire une pause |
 | `/admin/…` | Responsables, administrateurs | Tout régler |
@@ -68,6 +69,17 @@ Onglet « Statistiques » de chaque organisation et de chaque site : file en dir
 Les chiffres sont donnés par service et par guichet, **jamais par agent**, y compris dans l’export. Les avis sont exportés par jour, pas passage par passage.
 La demande d’avis se coupe dans « Règles et messages ».
 
+## Rendez-vous
+
+Le module est **fermé au départ** : le super-administrateur l’ouvre client par client. Chaque site choisit ensuite ses démarches, ses heures, la durée des créneaux et le nombre de places.
+
+- L’usager réserve sans nom ni téléphone. Il garde un **code à 6 chiffres**, un QR code et un rappel dans son agenda. Un code perdu ne peut pas être retrouvé.
+- Sur place, il confirme son arrivée sur son téléphone, à la borne ou auprès d’un agent, et reçoit un ticket normal.
+- Il n’y a **qu’une seule file** : à son heure, le rendez-vous passe devant les personnes sans rendez-vous ; les priorités restent respectées. Arrivé trop tard, il devient un ticket ordinaire.
+- Sans nombre fixé, les places sont calculées d’après les agents, les guichets et la durée du service. La moitié au plus est réservable, le reste est gardé pour ceux qui viennent sans rendez-vous.
+- Les jours fériés et les fermetures bloquent les créneaux. Fermer un jour déjà réservé affiche un avertissement ; les personnes concernées voient la fermeture sur leur page.
+- Limiter le nombre de rendez-vous par téléphone freine les abus, sans les empêcher tous.
+
 ## Démonstration en ligne
 
 Avec `DEMO=1`, tout est remis à zéro chaque nuit à 3 h (heure d’Abidjan), ou au réveil si le serveur était éteint. Sont effacés : les établissements fictifs et ce qui a été créé avec `super.demo`. Les autres organisations ne sont pas touchées. Le bouton « Remettre à zéro maintenant » est dans l’espace super-administrateur.
@@ -113,6 +125,6 @@ npm test                         # tests sur une base PostgreSQL jetable
 - Les notifications exigent HTTPS (ou `localhost`). Sur iPhone, il faut d’abord ajouter la page à l’écran d’accueil.
 - L’impression n’a pas encore été essayée sur une vraie imprimante thermique.
 - L’annonce vocale utilise la voix française du navigateur.
-- À venir : rendez-vous, SMS/USSD, annonces en langues nationales, mode hors ligne.
+- À venir : SMS/USSD, annonces en langues nationales, mode hors ligne.
 
 L’ancienne version (Q-Serve) est conservée dans `archive/v1`.
