@@ -1,6 +1,6 @@
 # MonTour
 
-[![Vérifications](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml/badge.svg?branch=master)](https://github.com/mmct13/q-serve/actions/workflows/verifications.yml)
+[![Vérifications](https://github.com/mmct13/MonTour/actions/workflows/verifications.yml/badge.svg?branch=master)](https://github.com/mmct13/MonTour/actions/workflows/verifications.yml)
 
 **Les files d’attente sans la file.** L’usager voit l’attente avant de partir, prend son ticket sur son téléphone et vient quand son numéro approche. Conçu pour les administrations ivoiriennes, réglable sans toucher au code.
 
@@ -15,8 +15,8 @@ Hébergement gratuit : si personne n’est passé récemment, **le premier charg
 Il faut Docker.
 
 ```bash
-git clone https://github.com/mmct13/q-serve.git
-cd q-serve
+git clone https://github.com/mmct13/MonTour.git
+cd MonTour
 docker compose up -d --build
 ```
 
